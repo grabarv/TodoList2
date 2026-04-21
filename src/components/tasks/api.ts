@@ -32,3 +32,19 @@ export async function leaveTask(id: string) {
     body: JSON.stringify({ id, assignedToUsername: null }),
   })
 }
+
+export async function acceptTaskInvitation(id: string) {
+  return apiCall<{ ok?: boolean; error?: string }>("/api/example/tasks", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, invitationAction: "accept" }),
+  })
+}
+
+export async function declineTaskInvitation(id: string) {
+  return apiCall<{ ok?: boolean; error?: string }>("/api/example/tasks", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, invitationAction: "decline" }),
+  })
+}

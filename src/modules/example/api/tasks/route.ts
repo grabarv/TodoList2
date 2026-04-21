@@ -27,6 +27,18 @@ export const metadata = {
   DELETE: { requireAuth: false },
 }
 
+const invitationStatusSchema = z.enum(['pending', 'accepted', 'declined'])
+const taskStatusSchema = z.enum(['pending_acceptance', 'active', 'declined', 'done'])
+
+type InvitationStatus = z.infer<typeof invitationStatusSchema>
+
+type TaskInvitationRecord = {
+  taskId: string
+  senderUserId: string
+  recipientUserId: string
+  status: InvitationStatus
+}
+
 const taskListItemSchema = z.object({
   id: z.string().uuid(),
   title: z.string(),
@@ -37,6 +49,10 @@ const taskListItemSchema = z.object({
   assigned_to_user_name: z.string().nullable().optional(),
   created_by_user_id: z.string().uuid(),
   created_by_user_name: z.string().nullable().optional(),
+  invitation_status: invitationStatusSchema.nullable().optional(),
+  task_status: taskStatusSchema,
+  can_accept_invitation: z.boolean().optional(),
+  can_decline_invitation: z.boolean().optional(),
   can_edit: z.boolean().optional(),
   can_delete: z.boolean().optional(),
   can_leave: z.boolean().optional(),
@@ -75,12 +91,51 @@ async function ensureTasksTableExists(em: any) {
   `)
 }
 
-function mapTask(task: Task, userNames: Map<string, string>, actorUserId: string | null) {
+async function ensureTaskInvitationsTableExists(em: any) {
+  await em.getConnection().execute(`
+    create table if not exists "task_invitations" (
+      "id" uuid not null default gen_random_uuid(),
+      "task_id" uuid not null,
+      "sender_user_id" uuid not null,
+      "recipient_user_id" uuid not null,
+      "status" text not null default 'pending',
+      "responded_at" timestamptz null,
+      "created_at" timestamptz not null default now(),
+      "updated_at" timestamptz not null default now(),
+      constraint "task_invitations_pkey" primary key ("id"),
+      constraint "task_invitations_task_unique" unique ("task_id")
+    );
+
+    create index if not exists "task_invitations_recipient_idx" on "task_invitations" ("recipient_user_id");
+    create index if not exists "task_invitations_sender_idx" on "task_invitations" ("sender_user_id");
+  `)
+}
+
+function computeTaskStatus(task: Task, invitation: TaskInvitationRecord | null): z.infer<typeof taskStatusSchema> {
+  if (task.isDone) return 'done'
+  if (!invitation) return 'active'
+
+  if (invitation.status === 'pending') return 'pending_acceptance'
+  if (invitation.status === 'declined') return 'declined'
+  return 'active'
+}
+
+function mapTask(
+  task: Task,
+  userNames: Map<string, string>,
+  actorUserId: string | null,
+  invitation: TaskInvitationRecord | null
+) {
   const assignedToActor = !!actorUserId && (task.assignedToUserId ?? null) === actorUserId
   const createdByActor = !!actorUserId && String(task.createdByUserId) === actorUserId
-  const canLeave = assignedToActor && !createdByActor
-  const canEdit = !canLeave
-  const canDelete = !canLeave
+  const canLeave = assignedToActor && !createdByActor && invitation?.status !== 'pending'
+  const canAcceptInvitation =
+    assignedToActor &&
+    invitation?.status === 'pending' &&
+    String(invitation.recipientUserId) === actorUserId
+  const canDeclineInvitation = canAcceptInvitation
+  const canEdit = createdByActor
+  const canDelete = createdByActor
 
   return {
     id: String(task.id),
@@ -92,6 +147,10 @@ function mapTask(task: Task, userNames: Map<string, string>, actorUserId: string
     assigned_to_user_name: task.assignedToUserId ? (userNames.get(String(task.assignedToUserId)) ?? null) : null,
     created_by_user_id: String(task.createdByUserId),
     created_by_user_name: userNames.get(String(task.createdByUserId)) ?? null,
+    invitation_status: invitation?.status ?? null,
+    task_status: computeTaskStatus(task, invitation),
+    can_accept_invitation: canAcceptInvitation,
+    can_decline_invitation: canDeclineInvitation,
     can_edit: canEdit,
     can_delete: canDelete,
     can_leave: canLeave,
@@ -244,6 +303,94 @@ function buildOrderBy(query: TaskListQuery) {
   }
 }
 
+function readRowString(row: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = row[key]
+    if (typeof value === 'string' && value.length > 0) return value
+  }
+  return null
+}
+
+function normalizeInvitationRow(row: Record<string, unknown>): TaskInvitationRecord | null {
+  const taskId = readRowString(row, ['task_id', 'taskId'])
+  const senderUserId = readRowString(row, ['sender_user_id', 'senderUserId'])
+  const recipientUserId = readRowString(row, ['recipient_user_id', 'recipientUserId'])
+  const rawStatus = readRowString(row, ['status'])
+  const parsedStatus = invitationStatusSchema.safeParse(rawStatus ?? '')
+
+  if (!taskId || !senderUserId || !recipientUserId || !parsedStatus.success) {
+    return null
+  }
+
+  return {
+    taskId,
+    senderUserId,
+    recipientUserId,
+    status: parsedStatus.data,
+  }
+}
+
+async function loadInvitationMapForTasks(taskIds: string[], em: any) {
+  const ids = Array.from(new Set(taskIds.filter((id) => id)))
+  const invitationMap = new Map<string, TaskInvitationRecord>()
+  if (ids.length === 0) return invitationMap
+
+  const placeholders = ids.map(() => '?::uuid').join(', ')
+  const rows = await em.getConnection().execute(
+    `
+      select task_id, sender_user_id, recipient_user_id, status
+      from task_invitations
+      where task_id in (${placeholders})
+    `,
+    ids
+  )
+
+  const normalizedRows = Array.isArray(rows)
+    ? rows
+    : (rows && typeof rows === 'object' && Array.isArray((rows as { rows?: unknown[] }).rows))
+      ? (rows as { rows: unknown[] }).rows
+      : []
+
+  for (const row of normalizedRows as Record<string, unknown>[]) {
+    const normalized = normalizeInvitationRow(row)
+    if (normalized) {
+      invitationMap.set(normalized.taskId, normalized)
+    }
+  }
+
+  return invitationMap
+}
+
+async function upsertTaskInvitation(
+  input: {
+    taskId: string
+    senderUserId: string
+    recipientUserId: string
+    status?: InvitationStatus
+  },
+  em: any
+) {
+  const status = input.status ?? 'pending'
+  await em.getConnection().execute(
+    `
+      insert into task_invitations (task_id, sender_user_id, recipient_user_id, status, responded_at, created_at, updated_at)
+      values (?::uuid, ?::uuid, ?::uuid, ?, case when ? = 'pending' then null else now() end, now(), now())
+      on conflict (task_id)
+      do update set
+        sender_user_id = excluded.sender_user_id,
+        recipient_user_id = excluded.recipient_user_id,
+        status = excluded.status,
+        responded_at = case when excluded.status = 'pending' then null else now() end,
+        updated_at = now()
+    `,
+    [input.taskId, input.senderUserId, input.recipientUserId, status, status]
+  )
+}
+
+async function deleteTaskInvitation(taskId: string, em: any) {
+  await em.getConnection().execute(`delete from task_invitations where task_id = ?::uuid`, [taskId])
+}
+
 export async function GET(request: Request) {
   const parsed = taskListSchema.safeParse(Object.fromEntries(new URL(request.url).searchParams.entries()))
   if (!parsed.success) {
@@ -253,6 +400,7 @@ export async function GET(request: Request) {
   const { resolve } = await createRequestContainer()
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
+  await ensureTaskInvitationsTableExists(em)
   const actorUserId = await resolveActorUserId(request)
   const query = parsed.data
   const filters = buildFilters(query)
@@ -263,13 +411,36 @@ export async function GET(request: Request) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   })
+
+  const invitationMap = await loadInvitationMapForTasks(items.map((task: Task) => String(task.id)), em)
+
+  let filteredItems = items as Task[]
+  if (query.invitationStatus) {
+    filteredItems = filteredItems.filter((task) => {
+      const invitation = invitationMap.get(String(task.id))
+      return invitation?.status === query.invitationStatus
+    })
+  }
+  if (query.invitationScope === 'sent') {
+    filteredItems = filteredItems.filter((task) => {
+      const invitation = invitationMap.get(String(task.id))
+      return invitation ? String(invitation.senderUserId) === String(query.createdByUserId ?? '') : false
+    })
+  }
+  if (query.invitationScope === 'received') {
+    filteredItems = filteredItems.filter((task) => {
+      const invitation = invitationMap.get(String(task.id))
+      return invitation ? String(invitation.recipientUserId) === String(query.assignedToUserId ?? '') : false
+    })
+  }
+
   const userNames = await resolveUserNames(
-    items.flatMap((task: Task) => [String(task.createdByUserId), task.assignedToUserId ? String(task.assignedToUserId) : '']),
+    filteredItems.flatMap((task: Task) => [String(task.createdByUserId), task.assignedToUserId ? String(task.assignedToUserId) : '']),
     em
   )
 
   return json({
-    items: items.map((task: Task) => mapTask(task, userNames, actorUserId)),
+    items: filteredItems.map((task: Task) => mapTask(task, userNames, actorUserId, invitationMap.get(String(task.id)) ?? null)),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -291,6 +462,7 @@ export async function POST(request: Request) {
   const { resolve } = await createRequestContainer()
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
+  await ensureTaskInvitationsTableExists(em)
 
   let assignedToUserId = input.assignedToUserId ?? null
   if (!assignedToUserId && input.assignedToUsername) {
@@ -316,6 +488,20 @@ export async function POST(request: Request) {
   })
   await em.persistAndFlush(task)
 
+  if (assignedToUserId && assignedToUserId !== input.createdByUserId) {
+    await upsertTaskInvitation(
+      {
+        taskId: String(task.id),
+        senderUserId: input.createdByUserId,
+        recipientUserId: assignedToUserId,
+        status: 'pending',
+      },
+      em
+    )
+  } else {
+    await deleteTaskInvitation(String(task.id), em)
+  }
+
   return json({ id: String(task.id) }, 201)
 }
 
@@ -330,11 +516,56 @@ export async function PUT(request: Request) {
   const { resolve } = await createRequestContainer()
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
+  await ensureTaskInvitationsTableExists(em)
   const actorUserId = await resolveActorUserId(request)
 
   const task = await em.findOne(Task, { id: input.id, deletedAt: null })
   if (!task) {
     return json({ error: 'Task not found' }, 404)
+  }
+
+  const invitationMap = await loadInvitationMapForTasks([String(task.id)], em)
+  const currentInvitation = invitationMap.get(String(task.id)) ?? null
+
+  const assignedToActor = !!actorUserId && (task.assignedToUserId ?? null) === actorUserId
+  const createdByActor = !!actorUserId && String(task.createdByUserId) === actorUserId
+
+  if (input.invitationAction) {
+    if (!actorUserId) {
+      return json({ error: 'Unauthorized' }, 401)
+    }
+    if (!assignedToActor) {
+      return json({ error: 'Only the invited user can respond to this invitation.' }, 403)
+    }
+    if (!currentInvitation) {
+      return json({ error: 'Invitation not found for this task.' }, 404)
+    }
+    if (String(currentInvitation.recipientUserId) !== String(actorUserId)) {
+      return json({ error: 'Only the invitation recipient can respond.' }, 403)
+    }
+    if (currentInvitation.status !== 'pending') {
+      return json({ error: 'Invitation has already been responded to.' }, 409)
+    }
+
+    if (input.invitationAction === 'decline') {
+      task.deletedAt = new Date()
+      await em.flush()
+      await deleteTaskInvitation(String(task.id), em)
+      return json({ ok: true })
+    }
+
+    const nextInvitationStatus: InvitationStatus = 'accepted'
+    await upsertTaskInvitation(
+      {
+        taskId: String(task.id),
+        senderUserId: String(currentInvitation.senderUserId),
+        recipientUserId: String(currentInvitation.recipientUserId),
+        status: nextInvitationStatus,
+      },
+      em
+    )
+
+    return json({ ok: true })
   }
 
   let resolvedAssignedToUserId: string | null | undefined
@@ -358,8 +589,6 @@ export async function PUT(request: Request) {
     if (usersError) return usersError
   }
 
-  const assignedToActor = !!actorUserId && (task.assignedToUserId ?? null) === actorUserId
-  const createdByActor = !!actorUserId && String(task.createdByUserId) === actorUserId
   if (assignedToActor && !createdByActor) {
     const nextAssigned = hasAssignedUserChange ? (resolvedAssignedToUserId ?? null) : (task.assignedToUserId ?? null)
     const titleUnchanged = input.title === undefined || input.title === task.title
@@ -396,6 +625,25 @@ export async function PUT(request: Request) {
   if (input.isDone !== undefined) task.isDone = input.isDone
 
   await em.flush()
+
+  const effectiveAssignee = hasAssignedUserChange ? (resolvedAssignedToUserId ?? null) : (task.assignedToUserId ?? null)
+  if (effectiveAssignee && effectiveAssignee !== String(task.createdByUserId)) {
+    await upsertTaskInvitation(
+      {
+        taskId: String(task.id),
+        senderUserId: String(task.createdByUserId),
+        recipientUserId: effectiveAssignee,
+        status:
+          currentInvitation && currentInvitation.recipientUserId === effectiveAssignee
+            ? currentInvitation.status
+            : 'pending',
+      },
+      em
+    )
+  } else {
+    await deleteTaskInvitation(String(task.id), em)
+  }
+
   return json({ ok: true })
 }
 
@@ -409,6 +657,7 @@ export async function DELETE(request: Request) {
   const { resolve } = await createRequestContainer()
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
+  await ensureTaskInvitationsTableExists(em)
   const actorUserId = await resolveActorUserId(request)
   const task = await em.findOne(Task, { id: parsed.data.id, deletedAt: null })
   if (!task) {

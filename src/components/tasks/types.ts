@@ -5,6 +5,10 @@ export type TaskItem = {
   title: string
   description?: string | null
   priority_level: TaskPriority
+  invitation_status?: "pending" | "accepted" | "declined" | null
+  task_status?: "pending_acceptance" | "active" | "declined" | "done"
+  can_accept_invitation?: boolean
+  can_decline_invitation?: boolean
   due_date?: string | null
   assigned_to_user_id?: string | null
   assigned_to_user_name?: string | null
@@ -31,4 +35,5 @@ export type TaskUpdatePayload = {
   dueDate: string | null
   assignedToUsername?: string | null
   isDone: boolean
+  invitationAction?: "accept" | "decline"
 }

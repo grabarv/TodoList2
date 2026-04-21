@@ -28,6 +28,13 @@ function getStatusIcon(isDone: boolean) {
   return <Clock className="w-4 h-4 text-amber-600" />
 }
 
+function getTaskStatusText(task: TaskItem) {
+  if (task.task_status === "pending_acceptance") return "Pending acceptance"
+  if (task.task_status === "declined") return "Declined"
+  if (task.task_status === "done" || task.is_done) return "Done"
+  return "Pending"
+}
+
 function getDueDateShortText(value?: string | null) {
   if (!value) return null
 
@@ -206,7 +213,7 @@ export function TaskListCard({ title, description, tasks, onSelect }: TaskListCa
                       <span className={`text-xs px-2 py-1 rounded ${getPriorityColor(task.priority_level)}`}>
                         {task.priority_level}
                       </span>
-                      <span className="text-xs text-muted-foreground">{task.is_done ? "Done" : "Not done"}</span>
+                      <span className="text-xs text-muted-foreground">{getTaskStatusText(task)}</span>
                       {task.due_date ? (
                         <span className="text-xs text-muted-foreground">{getDueDateShortText(task.due_date)}</span>
                       ) : null}

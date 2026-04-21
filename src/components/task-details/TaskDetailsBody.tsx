@@ -8,6 +8,15 @@ type TaskDetailsBodyProps = {
 }
 
 export function TaskDetailsBody({ task }: TaskDetailsBodyProps) {
+  const statusText =
+    task.task_status === "pending_acceptance"
+      ? "Pending acceptance"
+      : task.task_status === "declined"
+        ? "Declined"
+        : task.task_status === "done" || task.is_done
+          ? "Done"
+          : "Pending"
+
   return (
     <>
       <div>
@@ -21,7 +30,7 @@ export function TaskDetailsBody({ task }: TaskDetailsBodyProps) {
         </div>
         <div>
           <p className="text-muted-foreground">Status</p>
-          <p>{task.is_done ? "Done" : "Pending"}</p>
+          <p>{statusText}</p>
         </div>
         <div>
           <p className="text-muted-foreground">Due date</p>

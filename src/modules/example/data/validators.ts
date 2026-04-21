@@ -52,6 +52,7 @@ export const taskUpdateSchema = z.object({
   assignedToUserId: z.string().uuid().nullable().optional(),
   assignedToUsername: z.string().min(1).max(200).nullable().optional(),
   isDone: z.boolean().optional(),
+  invitationAction: z.enum(['accept', 'decline']).optional(),
 })
 
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>
@@ -62,6 +63,8 @@ export const taskListSchema = z.object({
   priorityLevel: taskPriorityValueSchema.optional(),
   assignedToUserId: z.string().uuid().optional(),
   createdByUserId: z.string().uuid().optional(),
+  invitationStatus: z.enum(['pending', 'accepted', 'declined']).optional(),
+  invitationScope: z.enum(['sent', 'received']).optional(),
   isDone: z.coerce.boolean().optional(),
   dueFrom: z.string().datetime().optional(),
   dueTo: z.string().datetime().optional(),

@@ -33,9 +33,12 @@ async function fetchTasks(userId: string) {
 }
 
 function partitionTasksForHome(userId: string, created: TaskItem[], assigned: TaskItem[]) {
-  const ownTasks = created.filter((task) => (task.assigned_to_user_id ?? null) === userId)
-  const othersTasks = created.filter((task) => (task.assigned_to_user_id ?? null) !== userId)
-  const assignedToMeTasks = assigned.filter((task) => task.created_by_user_id !== userId)
+  const visibleCreated = created.filter((task) => task.task_status !== "pending_acceptance")
+  const visibleAssigned = assigned.filter((task) => task.task_status !== "pending_acceptance")
+
+  const ownTasks = visibleCreated.filter((task) => (task.assigned_to_user_id ?? null) === userId)
+  const othersTasks = visibleCreated.filter((task) => (task.assigned_to_user_id ?? null) !== userId)
+  const assignedToMeTasks = visibleAssigned.filter((task) => task.created_by_user_id !== userId)
 
   return {
     ownTasks,
@@ -47,6 +50,14 @@ function partitionTasksForHome(userId: string, created: TaskItem[], assigned: Ta
 export default async function SimpleHomePage() {
   const { t } = await resolveTranslations()
   const auth = await getAuthFromCookies()
+  let welcomeName: string | null =
+    auth && typeof auth === "object"
+      ? (typeof (auth as { name?: unknown }).name === "string" && (auth as { name?: string }).name
+          ? (auth as { name: string }).name
+          : typeof (auth as { email?: unknown }).email === "string" && (auth as { email?: string }).email
+            ? (auth as { email: string }).email
+            : null)
+      : null
   let effectiveUserId =
     auth && typeof auth.sub === "string"
       ? (auth.isApiKey ? (typeof auth.userId === "string" ? auth.userId : null) : auth.sub)
@@ -59,8 +70,10 @@ export default async function SimpleHomePage() {
     const customerAuth = await getCustomerAuthFromCookies()
     if (customerAuth?.sub) {
       effectiveUserId = customerAuth.sub
+      welcomeName = customerAuth.displayName || customerAuth.email || customerAuth.sub
     }
   }
+  if (!welcomeName && effectiveUserId) welcomeName = effectiveUserId
   
   let tasks: { created: TaskItem[]; assigned: TaskItem[] } = { created: [], assigned: [] }
   if (effectiveUserId) {
@@ -80,11 +93,8 @@ export default async function SimpleHomePage() {
           <div className="lg:col-span-2 space-y-6">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight">
-                {t("home.title", "Welcome home")}
+                {t("home.welcomeUser", "Welcome, {name}", { name: welcomeName || "there" })}
               </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {t("home.description", "Your signup was successful and your account has been created.")}
-              </p>
             </div>
           </div>
 
