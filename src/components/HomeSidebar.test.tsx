@@ -39,10 +39,13 @@ describe("HomeSidebar", () => {
     })
   })
 
-  it("renders Home and Sign out buttons", () => {
+  it("renders Home, task-section, and Sign out buttons", () => {
     render(<HomeSidebar />)
 
     expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Own Tasks" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Assigned to Me" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Others" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument()
   })
 

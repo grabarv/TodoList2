@@ -39,6 +39,15 @@ export function HomeSidebar({ userId = null }: HomeSidebarProps) {
         <Button type="button" className="w-full justify-start" onClick={() => router.push("/home")}>
           {t("home.nav.home", "Home")}
         </Button>
+        <Button type="button" variant="outline" className="w-full justify-start" onClick={() => router.push("/home/tasks/own")}>
+          {t("home.nav.ownTasks", "Own Tasks")}
+        </Button>
+        <Button type="button" variant="outline" className="w-full justify-start" onClick={() => router.push("/home/tasks/assigned")}>
+          {t("home.nav.assignedToMe", "Assigned to Me")}
+        </Button>
+        <Button type="button" variant="outline" className="w-full justify-start" onClick={() => router.push("/home/tasks/others")}>
+          {t("home.nav.others", "Others")}
+        </Button>
         <Button type="button" variant="outline" className="w-full justify-start" onClick={() => router.push("/home/invitations")}>
           {t("home.nav.invitations", "Invitations")}
         </Button>
