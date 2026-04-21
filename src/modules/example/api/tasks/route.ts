@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
+import { getAuthFromRequest } from '@open-mercato/shared/lib/auth/server'
+import { getCustomerAuthFromRequest } from '@open-mercato/core/modules/customer_accounts/lib/customerAuth'
 import { User } from '@open-mercato/core/modules/auth/data/entities'
 import { CustomerUser } from '@open-mercato/core/modules/customer_accounts/data/entities'
 import { Task } from '../../data/entities'
@@ -35,6 +37,9 @@ const taskListItemSchema = z.object({
   assigned_to_user_name: z.string().nullable().optional(),
   created_by_user_id: z.string().uuid(),
   created_by_user_name: z.string().nullable().optional(),
+  can_edit: z.boolean().optional(),
+  can_delete: z.boolean().optional(),
+  can_leave: z.boolean().optional(),
   is_done: z.boolean(),
   created_at: z.string().datetime().optional(),
   updated_at: z.string().datetime().optional(),
@@ -70,7 +75,13 @@ async function ensureTasksTableExists(em: any) {
   `)
 }
 
-function mapTask(task: Task, userNames: Map<string, string>) {
+function mapTask(task: Task, userNames: Map<string, string>, actorUserId: string | null) {
+  const assignedToActor = !!actorUserId && (task.assignedToUserId ?? null) === actorUserId
+  const createdByActor = !!actorUserId && String(task.createdByUserId) === actorUserId
+  const canLeave = assignedToActor && !createdByActor
+  const canEdit = !canLeave
+  const canDelete = !canLeave
+
   return {
     id: String(task.id),
     title: String(task.title),
@@ -81,10 +92,23 @@ function mapTask(task: Task, userNames: Map<string, string>) {
     assigned_to_user_name: task.assignedToUserId ? (userNames.get(String(task.assignedToUserId)) ?? null) : null,
     created_by_user_id: String(task.createdByUserId),
     created_by_user_name: userNames.get(String(task.createdByUserId)) ?? null,
+    can_edit: canEdit,
+    can_delete: canDelete,
+    can_leave: canLeave,
     is_done: Boolean(task.isDone),
     created_at: task.createdAt?.toISOString?.(),
     updated_at: task.updatedAt?.toISOString?.(),
   }
+}
+
+async function resolveActorUserId(request: Request): Promise<string | null> {
+  const staffAuth = await getAuthFromRequest(request)
+  if (staffAuth?.sub) return String(staffAuth.sub)
+
+  const customerAuth = await getCustomerAuthFromRequest(request)
+  if (customerAuth?.sub) return String(customerAuth.sub)
+
+  return null
 }
 
 async function resolveUserNames(userIds: string[], em: any) {
@@ -229,6 +253,7 @@ export async function GET(request: Request) {
   const { resolve } = await createRequestContainer()
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
+  const actorUserId = await resolveActorUserId(request)
   const query = parsed.data
   const filters = buildFilters(query)
   const orderBy = buildOrderBy(query)
@@ -244,7 +269,7 @@ export async function GET(request: Request) {
   )
 
   return json({
-    items: items.map((task: Task) => mapTask(task, userNames)),
+    items: items.map((task: Task) => mapTask(task, userNames, actorUserId)),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -305,6 +330,7 @@ export async function PUT(request: Request) {
   const { resolve } = await createRequestContainer()
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
+  const actorUserId = await resolveActorUserId(request)
 
   const task = await em.findOne(Task, { id: input.id, deletedAt: null })
   if (!task) {
@@ -332,6 +358,32 @@ export async function PUT(request: Request) {
     if (usersError) return usersError
   }
 
+  const assignedToActor = !!actorUserId && (task.assignedToUserId ?? null) === actorUserId
+  const createdByActor = !!actorUserId && String(task.createdByUserId) === actorUserId
+  if (assignedToActor && !createdByActor) {
+    const nextAssigned = hasAssignedUserChange ? (resolvedAssignedToUserId ?? null) : (task.assignedToUserId ?? null)
+    const titleUnchanged = input.title === undefined || input.title === task.title
+    const descriptionUnchanged =
+      input.description === undefined ||
+      (input.description ?? null) === (task.description ?? null)
+    const priorityUnchanged = input.priorityLevel === undefined || input.priorityLevel === task.priorityLevel
+    const dueDateUnchanged =
+      input.dueDate === undefined ||
+      (input.dueDate ? new Date(input.dueDate).toISOString() : null) === (task.dueDate ? task.dueDate.toISOString() : null)
+    const statusUnchanged = input.isDone === undefined || input.isDone === task.isDone
+    const onlyLeaveAction =
+      nextAssigned === null &&
+      titleUnchanged &&
+      descriptionUnchanged &&
+      priorityUnchanged &&
+      dueDateUnchanged &&
+      statusUnchanged
+
+    if (!onlyLeaveAction) {
+      return json({ error: 'Assigned users cannot edit this task. You can only leave the task.' }, 403)
+    }
+  }
+
   if (input.title !== undefined) task.title = input.title
   if (input.description !== undefined) task.description = input.description ?? null
   if (input.priorityLevel !== undefined) task.priorityLevel = input.priorityLevel
@@ -357,9 +409,16 @@ export async function DELETE(request: Request) {
   const { resolve } = await createRequestContainer()
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
+  const actorUserId = await resolveActorUserId(request)
   const task = await em.findOne(Task, { id: parsed.data.id, deletedAt: null })
   if (!task) {
     return json({ error: 'Task not found' }, 404)
+  }
+
+  const assignedToActor = !!actorUserId && (task.assignedToUserId ?? null) === actorUserId
+  const createdByActor = !!actorUserId && String(task.createdByUserId) === actorUserId
+  if (assignedToActor && !createdByActor) {
+    return json({ error: 'Assigned users cannot delete this task. You can leave it by unassigning yourself.' }, 403)
   }
 
   task.deletedAt = new Date()

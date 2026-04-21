@@ -10,6 +10,9 @@ export type TaskItem = {
   assigned_to_user_name?: string | null
   created_by_user_id: string
   created_by_user_name?: string | null
+  can_edit?: boolean
+  can_delete?: boolean
+  can_leave?: boolean
   is_done: boolean
   created_at?: string
   updated_at?: string
