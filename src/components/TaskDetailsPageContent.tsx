@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { fetchTaskById } from "@/components/tasks/api"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@open-mercato/ui/primitives/dialog"
+import { deleteTask, fetchTaskById } from "@/components/tasks/api"
 import type { TaskItem } from "@/components/tasks/types"
 import { formatDateTime } from "@/components/tasks/utils"
 
@@ -17,6 +18,9 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [task, setTask] = useState<TaskItem | null>(null)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -64,6 +68,25 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
       active = false
     }
   }, [taskId])
+
+  async function handleDeleteTask() {
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      const response = await deleteTask(taskId)
+      if (!response.ok) {
+        setDeleteError(response.result?.error || "Failed to delete task.")
+        return
+      }
+      setConfirmDeleteOpen(false)
+      router.push("/home")
+      router.refresh()
+    } catch {
+      setDeleteError("Failed to delete task.")
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   return (
     <main className="min-h-svh w-full bg-muted/20 p-4 md:p-8">
@@ -117,6 +140,17 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
             </Button>
             <Button
               type="button"
+              variant="destructive"
+              onClick={() => {
+                setDeleteError(null)
+                setConfirmDeleteOpen(true)
+              }}
+              disabled={loading || Boolean(error)}
+            >
+              Delete task
+            </Button>
+            <Button
+              type="button"
               onClick={() => router.push(`/home/tasks/${taskId}/edit`)}
               disabled={loading || Boolean(error)}
             >
@@ -125,6 +159,28 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete task?</DialogTitle>
+            <DialogDescription>
+              This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          {deleteError ? <p className="text-sm text-destructive">{deleteError}</p> : null}
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDeleteOpen(false)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleDeleteTask} disabled={deleting}>
+              {deleting ? "Deleting..." : "Delete"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </main>
   )
 }

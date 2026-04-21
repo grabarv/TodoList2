@@ -16,3 +16,11 @@ export async function updateTask(payload: TaskUpdatePayload) {
     body: JSON.stringify(payload),
   })
 }
+
+export async function deleteTask(id: string) {
+  return apiCall<{ ok?: boolean; error?: string }>("/api/example/tasks", {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id }),
+  })
+}
