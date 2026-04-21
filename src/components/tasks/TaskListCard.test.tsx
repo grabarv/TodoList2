@@ -1,0 +1,77 @@
+import { fireEvent, render, screen } from "@testing-library/react"
+import type { TaskItem } from "./types"
+import { TaskListCard } from "./TaskListCard"
+
+jest.mock("@/components/ui/button", () => ({
+  Button: ({ children, ...props }: { children: React.ReactNode }) => <button {...props}>{children}</button>,
+}))
+
+jest.mock("@/components/ui/card", () => ({
+  Card: ({ children, ...props }: { children: React.ReactNode }) => <div {...props}>{children}</div>,
+  CardContent: ({ children, ...props }: { children: React.ReactNode }) => <div {...props}>{children}</div>,
+  CardDescription: ({ children, ...props }: { children: React.ReactNode }) => <p {...props}>{children}</p>,
+  CardHeader: ({ children, ...props }: { children: React.ReactNode }) => <div {...props}>{children}</div>,
+  CardTitle: ({ children, ...props }: { children: React.ReactNode }) => <h2 {...props}>{children}</h2>,
+}))
+
+describe("TaskListCard", () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date("2030-01-01T00:00:00.000Z"))
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it("shows empty state when there are no tasks", () => {
+    render(<TaskListCard title="Own Tasks" description="desc" tasks={[]} onSelect={jest.fn()} />)
+    expect(screen.getByText("No tasks yet")).toBeInTheDocument()
+  })
+
+  it("shows at most 5 tasks and calls onSelect on click", () => {
+    const onSelect = jest.fn()
+    const tasks = Array.from({ length: 6 }).map((_, index) => ({
+      id: `task-${index + 1}`,
+      title: `Task ${index + 1}`,
+      priority_level: "normal",
+      is_done: false,
+      created_by_user_id: "user-1",
+    })) as TaskItem[]
+
+    render(<TaskListCard title="Own Tasks" description="desc" tasks={tasks} onSelect={onSelect} />)
+
+    expect(screen.getByText("Task 1")).toBeInTheDocument()
+    expect(screen.getByText("Task 5")).toBeInTheDocument()
+    expect(screen.queryByText("Task 6")).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: /Task 1/i }))
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "task-1" }))
+  })
+
+  it("renders due-date relative text for future and overdue tasks", () => {
+    const tasks: TaskItem[] = [
+      {
+        id: "future",
+        title: "Future",
+        priority_level: "high",
+        due_date: "2030-01-03T01:00:00.000Z",
+        is_done: false,
+        created_by_user_id: "user-1",
+      },
+      {
+        id: "overdue",
+        title: "Overdue",
+        priority_level: "low",
+        due_date: "2029-12-31T21:00:00.000Z",
+        is_done: false,
+        created_by_user_id: "user-1",
+      },
+    ]
+
+    render(<TaskListCard title="Own Tasks" description="desc" tasks={tasks} onSelect={jest.fn()} />)
+
+    expect(screen.getByText("Due in 2d")).toBeInTheDocument()
+    expect(screen.getByText("Overdue by 3h")).toBeInTheDocument()
+  })
+})
