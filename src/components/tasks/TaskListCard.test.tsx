@@ -152,4 +152,62 @@ describe("TaskListCard", () => {
     expect(screen.getByText("Undone after")).toBeInTheDocument()
     expect(screen.queryByText("Done before")).not.toBeInTheDocument()
   })
+
+  it("sorts tasks by priority, due date, and created date", () => {
+    const tasks: TaskItem[] = [
+      {
+        id: "low-latest",
+        title: "Low latest",
+        priority_level: "low",
+        due_date: "2030-01-05T00:00:00.000Z",
+        created_at: "2030-01-03T00:00:00.000Z",
+        is_done: false,
+        created_by_user_id: "user-1",
+      },
+      {
+        id: "critical-soon",
+        title: "Critical soon",
+        priority_level: "critical",
+        due_date: "2030-01-01T01:00:00.000Z",
+        created_at: "2030-01-01T00:00:00.000Z",
+        is_done: false,
+        created_by_user_id: "user-1",
+      },
+      {
+        id: "normal-middle",
+        title: "Normal middle",
+        priority_level: "normal",
+        due_date: "2030-01-02T00:00:00.000Z",
+        created_at: "2030-01-02T00:00:00.000Z",
+        is_done: false,
+        created_by_user_id: "user-1",
+      },
+    ]
+
+    render(<TaskListCard title="Own Tasks" description="desc" tasks={tasks} onSelect={jest.fn()} />)
+
+    const getTaskButtonTitles = () =>
+      screen
+        .getAllByRole("button")
+        .map((button) => button.textContent || "")
+        .filter((text) => text.includes("Low latest") || text.includes("Critical soon") || text.includes("Normal middle"))
+        .map((text) =>
+          text.includes("Low latest")
+            ? "Low latest"
+            : text.includes("Critical soon")
+              ? "Critical soon"
+              : "Normal middle"
+        )
+
+    expect(getTaskButtonTitles()).toEqual(["Low latest", "Normal middle", "Critical soon"])
+
+    fireEvent.change(screen.getByLabelText("Own Tasks sort"), { target: { value: "priority_desc" } })
+    expect(getTaskButtonTitles()).toEqual(["Critical soon", "Normal middle", "Low latest"])
+
+    fireEvent.change(screen.getByLabelText("Own Tasks sort"), { target: { value: "due_soonest" } })
+    expect(getTaskButtonTitles()).toEqual(["Critical soon", "Normal middle", "Low latest"])
+
+    fireEvent.change(screen.getByLabelText("Own Tasks sort"), { target: { value: "created_asc" } })
+    expect(getTaskButtonTitles()).toEqual(["Critical soon", "Normal middle", "Low latest"])
+  })
 })

@@ -57,6 +57,32 @@ function getDueDateShortText(value?: string | null) {
   return `Overdue by ${hours}h`
 }
 
+function getPriorityWeight(priority: TaskItem["priority_level"]) {
+  switch (priority) {
+    case "critical":
+      return 4
+    case "high":
+      return 3
+    case "normal":
+      return 2
+    case "low":
+      return 1
+    default:
+      return 0
+  }
+}
+
+function getTimeValue(value?: string | null, fallback = Number.POSITIVE_INFINITY) {
+  if (!value) return fallback
+  const parsed = new Date(value).getTime()
+  return Number.isNaN(parsed) ? fallback : parsed
+}
+
+function compareNumbers(a: number, b: number) {
+  if (a === b) return 0
+  return a < b ? -1 : 1
+}
+
 type TaskListCardProps = {
   title: string
   description: string
@@ -67,6 +93,9 @@ type TaskListCardProps = {
 export function TaskListCard({ title, description, tasks, onSelect }: TaskListCardProps) {
   const [statusFilter, setStatusFilter] = useState<"all" | "done" | "undone">("all")
   const [dueFilter, setDueFilter] = useState<"all" | "overdue" | "upcoming">("all")
+  const [sortBy, setSortBy] = useState<
+    "created_desc" | "created_asc" | "priority_desc" | "priority_asc" | "due_soonest" | "due_latest"
+  >("created_desc")
 
   const now = new Date()
   const filteredTasks = tasks.filter((task) => {
@@ -84,6 +113,23 @@ export function TaskListCard({ title, description, tasks, onSelect }: TaskListCa
 
     return dueFilter === "overdue" ? dueDate.getTime() < now.getTime() : dueDate.getTime() >= now.getTime()
   })
+  const sortedTasks = [...filteredTasks].sort((a, b) => {
+    switch (sortBy) {
+      case "priority_desc":
+        return getPriorityWeight(b.priority_level) - getPriorityWeight(a.priority_level)
+      case "priority_asc":
+        return getPriorityWeight(a.priority_level) - getPriorityWeight(b.priority_level)
+      case "due_soonest":
+        return compareNumbers(getTimeValue(a.due_date), getTimeValue(b.due_date))
+      case "due_latest":
+        return compareNumbers(getTimeValue(b.due_date, Number.NEGATIVE_INFINITY), getTimeValue(a.due_date, Number.NEGATIVE_INFINITY))
+      case "created_asc":
+        return compareNumbers(getTimeValue(a.created_at), getTimeValue(b.created_at))
+      case "created_desc":
+      default:
+        return compareNumbers(getTimeValue(b.created_at, Number.NEGATIVE_INFINITY), getTimeValue(a.created_at, Number.NEGATIVE_INFINITY))
+    }
+  })
 
   return (
     <Card className="h-fit">
@@ -92,7 +138,7 @@ export function TaskListCard({ title, description, tasks, onSelect }: TaskListCa
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="mb-3 grid grid-cols-2 gap-2">
+        <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
           <select
             aria-label={`${title} status filter`}
             value={statusFilter}
@@ -113,13 +159,36 @@ export function TaskListCard({ title, description, tasks, onSelect }: TaskListCa
             <option value="overdue">Overdue</option>
             <option value="upcoming">Upcoming</option>
           </select>
+          <select
+            aria-label={`${title} sort`}
+            value={sortBy}
+            onChange={(event) =>
+              setSortBy(
+                event.target.value as
+                  | "created_desc"
+                  | "created_asc"
+                  | "priority_desc"
+                  | "priority_asc"
+                  | "due_soonest"
+                  | "due_latest"
+              )
+            }
+            className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+          >
+            <option value="created_desc">Created: newest</option>
+            <option value="created_asc">Created: oldest</option>
+            <option value="priority_desc">Priority: high to low</option>
+            <option value="priority_asc">Priority: low to high</option>
+            <option value="due_soonest">Due date: soonest first</option>
+            <option value="due_latest">Due date: latest first</option>
+          </select>
         </div>
 
-        {filteredTasks.length === 0 ? (
+        {sortedTasks.length === 0 ? (
           <p className="text-sm text-muted-foreground">No tasks yet</p>
         ) : (
           <div className="space-y-3">
-            {filteredTasks.slice(0, 5).map((task) => (
+            {sortedTasks.slice(0, 5).map((task) => (
               <Button
                 key={task.id}
                 type="button"
