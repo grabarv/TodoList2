@@ -9,12 +9,14 @@ type TaskFormFieldsProps = {
   description: string
   priorityLevel: TaskPriority
   dueDate: string
+  assignedToUsername: string
   isDone: boolean
   disabled?: boolean
   onTitleChange: (value: string) => void
   onDescriptionChange: (value: string) => void
   onPriorityLevelChange: (value: TaskPriority) => void
   onDueDateChange: (value: string) => void
+  onAssignedToUsernameChange: (value: string) => void
   onIsDoneChange: (value: boolean) => void
 }
 
@@ -23,12 +25,14 @@ export function TaskFormFields({
   description,
   priorityLevel,
   dueDate,
+  assignedToUsername,
   isDone,
   disabled = false,
   onTitleChange,
   onDescriptionChange,
   onPriorityLevelChange,
   onDueDateChange,
+  onAssignedToUsernameChange,
   onIsDoneChange,
 }: TaskFormFieldsProps) {
   return (
@@ -78,6 +82,17 @@ export function TaskFormFields({
           type="date"
           value={dueDate}
           onChange={(event) => onDueDateChange(event.target.value)}
+          disabled={disabled}
+        />
+      </div>
+
+      <div className="grid gap-1.5">
+        <Label htmlFor="edit-task-assigned-username-page">Assign to username</Label>
+        <Input
+          id="edit-task-assigned-username-page"
+          value={assignedToUsername}
+          onChange={(event) => onAssignedToUsernameChange(event.target.value)}
+          placeholder="Unique username (leave empty to unassign)"
           disabled={disabled}
         />
       </div>

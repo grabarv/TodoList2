@@ -26,5 +26,6 @@ export type TaskUpdatePayload = {
   description: string | null
   priorityLevel: TaskPriority
   dueDate: string | null
+  assignedToUsername?: string | null
   isDone: boolean
 }

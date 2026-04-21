@@ -311,8 +311,24 @@ export async function PUT(request: Request) {
     return json({ error: 'Task not found' }, 404)
   }
 
+  let resolvedAssignedToUserId: string | null | undefined
+  let hasAssignedUserChange = false
   if (Object.prototype.hasOwnProperty.call(input, 'assignedToUserId')) {
-    const usersError = await ensureTaskUserIdsExist({ assignedToUserId: input.assignedToUserId ?? null }, em)
+    hasAssignedUserChange = true
+    resolvedAssignedToUserId = input.assignedToUserId ?? null
+  } else if (Object.prototype.hasOwnProperty.call(input, 'assignedToUsername')) {
+    hasAssignedUserChange = true
+    if (!input.assignedToUsername) {
+      resolvedAssignedToUserId = null
+    } else {
+      const resolved = await resolveUniqueUserIdByUsername(input.assignedToUsername, em)
+      if (resolved?.error) return resolved.error
+      resolvedAssignedToUserId = resolved?.userId ?? null
+    }
+  }
+
+  if (hasAssignedUserChange) {
+    const usersError = await ensureTaskUserIdsExist({ assignedToUserId: resolvedAssignedToUserId ?? null }, em)
     if (usersError) return usersError
   }
 
@@ -322,8 +338,8 @@ export async function PUT(request: Request) {
   if (Object.prototype.hasOwnProperty.call(input, 'dueDate')) {
     task.dueDate = input.dueDate ? new Date(input.dueDate) : null
   }
-  if (Object.prototype.hasOwnProperty.call(input, 'assignedToUserId')) {
-    task.assignedToUserId = input.assignedToUserId ?? null
+  if (hasAssignedUserChange) {
+    task.assignedToUserId = resolvedAssignedToUserId ?? null
   }
   if (input.isDone !== undefined) task.isDone = input.isDone
 

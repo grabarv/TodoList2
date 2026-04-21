@@ -50,6 +50,7 @@ export const taskUpdateSchema = z.object({
   priorityLevel: taskPriorityValueSchema.optional(),
   dueDate: z.string().datetime().nullable().optional(),
   assignedToUserId: z.string().uuid().nullable().optional(),
+  assignedToUsername: z.string().min(1).max(200).nullable().optional(),
   isDone: z.boolean().optional(),
 })
 

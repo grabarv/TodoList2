@@ -24,6 +24,7 @@ export function EditTaskPageContent({ taskId }: EditTaskPageContentProps) {
   const [description, setDescription] = useState("")
   const [priorityLevel, setPriorityLevel] = useState<TaskPriority>("normal")
   const [dueDate, setDueDate] = useState("")
+  const [assignedToUsername, setAssignedToUsername] = useState("")
   const [isDone, setIsDone] = useState(false)
 
   useEffect(() => {
@@ -61,6 +62,7 @@ export function EditTaskPageContent({ taskId }: EditTaskPageContentProps) {
         setDescription(task.description || "")
         setPriorityLevel(task.priority_level || "normal")
         setDueDate(toDateInputValue(task.due_date))
+        setAssignedToUsername(task.assigned_to_user_name || "")
         setIsDone(Boolean(task.is_done))
       } catch {
         if (!active) return
@@ -93,6 +95,7 @@ export function EditTaskPageContent({ taskId }: EditTaskPageContentProps) {
         description: description.trim() ? description.trim() : null,
         priorityLevel,
         dueDate: toIsoStartOfDay(dueDate),
+        assignedToUsername: assignedToUsername.trim() ? assignedToUsername.trim() : null,
         isDone,
       })
 
@@ -126,12 +129,14 @@ export function EditTaskPageContent({ taskId }: EditTaskPageContentProps) {
               description={description}
               priorityLevel={priorityLevel}
               dueDate={dueDate}
+              assignedToUsername={assignedToUsername}
               isDone={isDone}
               disabled={saving}
               onTitleChange={setTitle}
               onDescriptionChange={setDescription}
               onPriorityLevelChange={setPriorityLevel}
               onDueDateChange={setDueDate}
+              onAssignedToUsernameChange={setAssignedToUsername}
               onIsDoneChange={setIsDone}
             />
           )}
