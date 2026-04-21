@@ -64,7 +64,7 @@ export default async function SimpleHomePage() {
     }
   }
   
-  let tasks = { created: [], assigned: [] }
+  let tasks: { created: TaskItem[]; assigned: TaskItem[] } = { created: [], assigned: [] }
   if (effectiveUserId) {
     tasks = await fetchTasks(effectiveUserId)
   }

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import {
@@ -119,6 +120,7 @@ function TaskListCard({
 }
 
 export function TasksOverview({ created, assigned }: TasksOverviewProps) {
+  const router = useRouter()
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null)
 
   return (
@@ -138,7 +140,14 @@ export function TasksOverview({ created, assigned }: TasksOverviewProps) {
         />
       </div>
 
-      <Dialog open={Boolean(selectedTask)} onOpenChange={(open) => !open && setSelectedTask(null)}>
+      <Dialog
+        open={Boolean(selectedTask)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedTask(null)
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{selectedTask?.title ?? "Task details"}</DialogTitle>
@@ -180,6 +189,18 @@ export function TasksOverview({ created, assigned }: TasksOverviewProps) {
               <div>
                 <p className="text-muted-foreground">Created by</p>
                 <p>{selectedTask.created_by_user_name || "Unknown user"}</p>
+              </div>
+              <div className="pt-2">
+                <Button
+                  type="button"
+                  onClick={() => {
+                    const taskId = selectedTask.id
+                    setSelectedTask(null)
+                    router.push(`/home/tasks/${taskId}/edit`)
+                  }}
+                >
+                  Edit task
+                </Button>
               </div>
             </div>
           ) : null}
