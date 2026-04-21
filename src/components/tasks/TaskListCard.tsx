@@ -4,7 +4,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { CheckCircle2, Clock } from "lucide-react"
 import type { TaskItem } from "./types"
-import { formatDateOnly } from "./utils"
 
 function getPriorityColor(priority: string) {
   switch (priority) {
@@ -26,6 +25,35 @@ function getStatusIcon(isDone: boolean) {
     return <CheckCircle2 className="w-4 h-4 text-green-600" />
   }
   return <Clock className="w-4 h-4 text-amber-600" />
+}
+
+function getDueDateShortText(value?: string | null) {
+  if (!value) return null
+
+  const due = new Date(value)
+  if (Number.isNaN(due.getTime())) return null
+
+  const now = new Date()
+  const diffMs = due.getTime() - now.getTime()
+  const oneHour = 60 * 60 * 1000
+  const oneDay = 24 * oneHour
+
+  if (Math.abs(diffMs) < oneHour) {
+    return "Due now"
+  }
+
+  if (diffMs > 0) {
+    const days = Math.floor(diffMs / oneDay)
+    if (days >= 1) return `Due in ${days}d`
+    const hours = Math.max(1, Math.floor(diffMs / oneHour))
+    return `Due in ${hours}h`
+  }
+
+  const overdueMs = Math.abs(diffMs)
+  const days = Math.floor(overdueMs / oneDay)
+  if (days >= 1) return `Overdue by ${days}d`
+  const hours = Math.max(1, Math.floor(overdueMs / oneHour))
+  return `Overdue by ${hours}h`
 }
 
 type TaskListCardProps = {
@@ -66,7 +94,7 @@ export function TaskListCard({ title, description, tasks, onSelect }: TaskListCa
                         {task.priority_level}
                       </span>
                       {task.due_date ? (
-                        <span className="text-xs text-muted-foreground">{formatDateOnly(task.due_date)}</span>
+                        <span className="text-xs text-muted-foreground">{getDueDateShortText(task.due_date)}</span>
                       ) : null}
                     </div>
                   </div>
