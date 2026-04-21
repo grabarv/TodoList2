@@ -137,6 +137,7 @@ export function TaskListCard({ title, description, tasks, onSelect }: TaskListCa
                       <span className={`text-xs px-2 py-1 rounded ${getPriorityColor(task.priority_level)}`}>
                         {task.priority_level}
                       </span>
+                      <span className="text-xs text-muted-foreground">{task.is_done ? "Done" : "Not done"}</span>
                       {task.due_date ? (
                         <span className="text-xs text-muted-foreground">{getDueDateShortText(task.due_date)}</span>
                       ) : null}
