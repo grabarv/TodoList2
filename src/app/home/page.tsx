@@ -32,6 +32,18 @@ async function fetchTasks(userId: string) {
   }
 }
 
+function partitionTasksForHome(userId: string, created: TaskItem[], assigned: TaskItem[]) {
+  const ownTasks = created.filter((task) => (task.assigned_to_user_id ?? null) === userId)
+  const othersTasks = created.filter((task) => (task.assigned_to_user_id ?? null) !== userId)
+  const assignedToMeTasks = assigned.filter((task) => task.created_by_user_id !== userId)
+
+  return {
+    ownTasks,
+    assignedToMeTasks,
+    othersTasks,
+  }
+}
+
 export default async function SimpleHomePage() {
   const { t } = await resolveTranslations()
   const auth = await getAuthFromCookies()
@@ -54,6 +66,9 @@ export default async function SimpleHomePage() {
   if (effectiveUserId) {
     tasks = await fetchTasks(effectiveUserId)
   }
+  const partitions = effectiveUserId
+    ? partitionTasksForHome(effectiveUserId, tasks.created, tasks.assigned)
+    : { ownTasks: [] as TaskItem[], assignedToMeTasks: [] as TaskItem[], othersTasks: [] as TaskItem[] }
 
   return (
     <main className="min-h-svh w-full bg-muted/20 md:flex">
@@ -74,7 +89,11 @@ export default async function SimpleHomePage() {
           </div>
 
           {/* Right Column: Task Lists */}
-          <TasksOverview created={tasks.created} assigned={tasks.assigned} />
+          <TasksOverview
+            ownTasks={partitions.ownTasks}
+            assignedToMeTasks={partitions.assignedToMeTasks}
+            othersTasks={partitions.othersTasks}
+          />
         </div>
       </section>
     </main>
