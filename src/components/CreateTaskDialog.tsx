@@ -29,6 +29,7 @@ export function CreateTaskDialog({ userId, onCreated }: CreateTaskDialogProps) {
   const [description, setDescription] = useState("")
   const [priorityLevel, setPriorityLevel] = useState<"low" | "normal" | "high" | "critical">("normal")
   const [dueDate, setDueDate] = useState("")
+  const [assignedToUsername, setAssignedToUsername] = useState("")
 
   const canSubmit = Boolean(title.trim()) && !saving
 
@@ -37,6 +38,7 @@ export function CreateTaskDialog({ userId, onCreated }: CreateTaskDialogProps) {
     setDescription("")
     setPriorityLevel("normal")
     setDueDate("")
+    setAssignedToUsername("")
     setError(null)
   }
 
@@ -56,6 +58,7 @@ export function CreateTaskDialog({ userId, onCreated }: CreateTaskDialogProps) {
         description: description.trim() ? description.trim() : null,
         priorityLevel,
         dueDate: dueDate ? new Date(`${dueDate}T00:00:00.000Z`).toISOString() : null,
+        assignedToUsername: assignedToUsername.trim() ? assignedToUsername.trim() : null,
         ...(userId ? { createdByUserId: userId } : {}),
       }
 
@@ -154,6 +157,17 @@ export function CreateTaskDialog({ userId, onCreated }: CreateTaskDialogProps) {
               type="date"
               value={dueDate}
               onChange={(event) => setDueDate(event.target.value)}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="new-task-assignee-username">Assign to username</Label>
+            <Input
+              id="new-task-assignee-username"
+              value={assignedToUsername}
+              onChange={(event) => setAssignedToUsername(event.target.value)}
+              placeholder="Unique username"
               disabled={saving}
             />
           </div>

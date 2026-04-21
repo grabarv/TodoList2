@@ -151,6 +151,36 @@ async function ensureTaskUserIdsExist(input: { createdByUserId?: string; assigne
   return null
 }
 
+async function resolveUniqueUserIdByUsername(username: string, em: any) {
+  const normalized = username.trim()
+  if (!normalized) return null
+
+  const [staffUsers, customerUsers] = await Promise.all([
+    em.find(User, { name: { $ilike: normalized }, deletedAt: null }),
+    em.find(CustomerUser, { displayName: { $ilike: normalized }, deletedAt: null }),
+  ])
+
+  const candidates = [
+    ...staffUsers.map((user: User) => ({ id: String(user.id), label: user.name || user.email || '' })),
+    ...customerUsers.map((user: CustomerUser) => ({ id: String(user.id), label: user.displayName || user.email || '' })),
+  ]
+
+  if (candidates.length === 0) {
+    return { error: json({ error: `No user found for username "${normalized}".` }, 400) }
+  }
+
+  if (candidates.length > 1) {
+    return {
+      error: json(
+        { error: `Username "${normalized}" is not unique. Please use a unique username.` },
+        400
+      ),
+    }
+  }
+
+  return { userId: candidates[0].id }
+}
+
 function buildFilters(query: TaskListQuery) {
   const filters: Record<string, unknown> = {}
   if (!query.withDeleted) filters.deletedAt = null
@@ -237,7 +267,17 @@ export async function POST(request: Request) {
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
 
-  const usersError = await ensureTaskUserIdsExist(input, em)
+  let assignedToUserId = input.assignedToUserId ?? null
+  if (!assignedToUserId && input.assignedToUsername) {
+    const resolved = await resolveUniqueUserIdByUsername(input.assignedToUsername, em)
+    if (resolved?.error) return resolved.error
+    assignedToUserId = resolved?.userId ?? null
+  }
+
+  const usersError = await ensureTaskUserIdsExist(
+    { createdByUserId: input.createdByUserId, assignedToUserId },
+    em
+  )
   if (usersError) return usersError
 
   const task = em.create(Task, {
@@ -245,7 +285,7 @@ export async function POST(request: Request) {
     description: input.description ?? null,
     priorityLevel: input.priorityLevel,
     dueDate: input.dueDate ? new Date(input.dueDate) : null,
-    assignedToUserId: input.assignedToUserId ?? null,
+    assignedToUserId,
     createdByUserId: input.createdByUserId,
     isDone: input.isDone ?? false,
   })
