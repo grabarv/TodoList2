@@ -32,7 +32,9 @@ const taskListItemSchema = z.object({
   priority_level: taskPriorityValueSchema,
   due_date: z.string().datetime().nullable().optional(),
   assigned_to_user_id: z.string().uuid().nullable().optional(),
+  assigned_to_user_name: z.string().nullable().optional(),
   created_by_user_id: z.string().uuid(),
+  created_by_user_name: z.string().nullable().optional(),
   is_done: z.boolean(),
   created_at: z.string().datetime().optional(),
   updated_at: z.string().datetime().optional(),
@@ -68,7 +70,7 @@ async function ensureTasksTableExists(em: any) {
   `)
 }
 
-function mapTask(task: Task) {
+function mapTask(task: Task, userNames: Map<string, string>) {
   return {
     id: String(task.id),
     title: String(task.title),
@@ -76,11 +78,37 @@ function mapTask(task: Task) {
     priority_level: task.priorityLevel,
     due_date: task.dueDate ? task.dueDate.toISOString() : null,
     assigned_to_user_id: task.assignedToUserId ?? null,
+    assigned_to_user_name: task.assignedToUserId ? (userNames.get(String(task.assignedToUserId)) ?? null) : null,
     created_by_user_id: String(task.createdByUserId),
+    created_by_user_name: userNames.get(String(task.createdByUserId)) ?? null,
     is_done: Boolean(task.isDone),
     created_at: task.createdAt?.toISOString?.(),
     updated_at: task.updatedAt?.toISOString?.(),
   }
+}
+
+async function resolveUserNames(userIds: string[], em: any) {
+  const ids = Array.from(new Set(userIds.filter((id) => typeof id === 'string' && id.length > 0)))
+  if (ids.length === 0) return new Map<string, string>()
+
+  const [staffUsers, customerUsers] = await Promise.all([
+    em.find(User, { id: { $in: ids }, deletedAt: null }),
+    em.find(CustomerUser, { id: { $in: ids }, deletedAt: null }),
+  ])
+
+  const names = new Map<string, string>()
+
+  for (const user of staffUsers as User[]) {
+    const value = (user.name || user.email || '').trim()
+    if (value) names.set(String(user.id), value)
+  }
+
+  for (const user of customerUsers as CustomerUser[]) {
+    const value = (user.displayName || user.email || '').trim()
+    if (value) names.set(String(user.id), value)
+  }
+
+  return names
 }
 
 async function ensureTaskUserIdsExist(input: { createdByUserId?: string; assignedToUserId?: string | null }, em: any) {
@@ -180,9 +208,13 @@ export async function GET(request: Request) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   })
+  const userNames = await resolveUserNames(
+    items.flatMap((task: Task) => [String(task.createdByUserId), task.assignedToUserId ? String(task.assignedToUserId) : '']),
+    em
+  )
 
   return json({
-    items: items.map(mapTask),
+    items: items.map((task: Task) => mapTask(task, userNames)),
     total,
     page: query.page,
     pageSize: query.pageSize,

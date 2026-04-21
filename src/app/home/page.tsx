@@ -1,8 +1,22 @@
 import { resolveTranslations } from "@open-mercato/shared/lib/i18n/server"
 import { getAuthFromCookies } from "@open-mercato/shared/lib/auth/server"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { HomeSidebar } from "@/components/HomeSidebar"
-import { CheckCircle2, Clock } from "lucide-react"
+import { TasksOverview } from "@/components/TasksOverview"
+
+type TaskItem = {
+  id: string
+  title: string
+  description?: string | null
+  priority_level: "low" | "normal" | "high" | "critical"
+  due_date?: string | null
+  assigned_to_user_id?: string | null
+  assigned_to_user_name?: string | null
+  created_by_user_id: string
+  created_by_user_name?: string | null
+  is_done: boolean
+  created_at?: string
+  updated_at?: string
+}
 
 async function fetchTasks(userId: string) {
   try {
@@ -23,35 +37,13 @@ async function fetchTasks(userId: string) {
     const assignedData = assignedResponse.ok ? await assignedResponse.json() : { items: [] }
     
     return {
-      created: createdData.items || [],
-      assigned: assignedData.items || [],
+      created: (createdData.items || []) as TaskItem[],
+      assigned: (assignedData.items || []) as TaskItem[],
     }
   } catch (error) {
     console.error("Failed to fetch tasks:", error)
-    return { created: [], assigned: [] }
+    return { created: [] as TaskItem[], assigned: [] as TaskItem[] }
   }
-}
-
-function getPriorityColor(priority: string) {
-  switch (priority) {
-    case "critical":
-      return "text-red-600 bg-red-50"
-    case "high":
-      return "text-orange-600 bg-orange-50"
-    case "normal":
-      return "text-blue-600 bg-blue-50"
-    case "low":
-      return "text-green-600 bg-green-50"
-    default:
-      return "text-gray-600 bg-gray-50"
-  }
-}
-
-function getStatusIcon(isDone: boolean) {
-  if (isDone) {
-    return <CheckCircle2 className="w-4 h-4 text-green-600" />
-  }
-  return <Clock className="w-4 h-4 text-amber-600" />
 }
 
 export default async function SimpleHomePage() {
@@ -96,87 +88,7 @@ export default async function SimpleHomePage() {
           </div>
 
           {/* Right Column: Task Lists */}
-          <div className="space-y-6">
-            {/* Tasks Created by User */}
-            <Card className="h-fit">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-lg">My Tasks</CardTitle>
-                <CardDescription>
-                  Tasks you created ({tasks.created.length})
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {tasks.created.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No tasks yet</p>
-                ) : (
-                  <div className="space-y-3">
-                    {tasks.created.slice(0, 5).map((task: any) => (
-                      <div key={task.id} className="border rounded p-2 hover:bg-muted/50 transition-colors">
-                        <div className="flex items-start gap-2">
-                          {getStatusIcon(task.is_done)}
-                          <div className="flex-1 min-w-0">
-                            <p className={`text-sm font-medium ${task.is_done ? 'line-through text-muted-foreground' : ''}`}>
-                              {task.title}
-                            </p>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className={`text-xs px-2 py-1 rounded ${getPriorityColor(task.priority_level)}`}>
-                                {task.priority_level}
-                              </span>
-                              {task.due_date && (
-                                <span className="text-xs text-muted-foreground">
-                                  {new Date(task.due_date).toLocaleDateString()}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Tasks Assigned to User */}
-            <Card className="h-fit">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-lg">Assigned to Me</CardTitle>
-                <CardDescription>
-                  Tasks assigned to you ({tasks.assigned.length})
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {tasks.assigned.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No assigned tasks</p>
-                ) : (
-                  <div className="space-y-3">
-                    {tasks.assigned.slice(0, 5).map((task: any) => (
-                      <div key={task.id} className="border rounded p-2 hover:bg-muted/50 transition-colors">
-                        <div className="flex items-start gap-2">
-                          {getStatusIcon(task.is_done)}
-                          <div className="flex-1 min-w-0">
-                            <p className={`text-sm font-medium ${task.is_done ? 'line-through text-muted-foreground' : ''}`}>
-                              {task.title}
-                            </p>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className={`text-xs px-2 py-1 rounded ${getPriorityColor(task.priority_level)}`}>
-                                {task.priority_level}
-                              </span>
-                              {task.due_date && (
-                                <span className="text-xs text-muted-foreground">
-                                  {new Date(task.due_date).toLocaleDateString()}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          <TasksOverview created={tasks.created} assigned={tasks.assigned} />
         </div>
       </section>
     </main>
