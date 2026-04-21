@@ -79,14 +79,21 @@ export class Task {
   @Property({ type: 'text' })
   title!: string
 
-  @Property({ name: 'user_id', type: 'uuid' })
-  userId!: string
+  @Property({ type: 'text', nullable: true })
+  description?: string | null
 
-  @Property({ name: 'tenant_id', type: 'uuid' })
-  tenantId!: string
+  /** Task priority level. Valid values: 'low' | 'normal' | 'high' | 'critical'. */
+  @Property({ name: 'priority_level', type: 'text', default: 'normal' })
+  priorityLevel: 'low' | 'normal' | 'high' | 'critical' = 'normal'
 
-  @Property({ name: 'organization_id', type: 'uuid' })
-  organizationId!: string
+  @Property({ name: 'due_date', type: Date, nullable: true })
+  dueDate?: Date | null
+
+  @Property({ name: 'assigned_to_user_id', type: 'uuid', nullable: true })
+  assignedToUserId?: string | null
+
+  @Property({ name: 'created_by_user_id', type: 'uuid' })
+  createdByUserId!: string
 
   @Property({ name: 'is_done', type: 'boolean', default: false })
   isDone: boolean = false
