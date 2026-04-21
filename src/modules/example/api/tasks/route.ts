@@ -160,14 +160,127 @@ function mapTask(
   }
 }
 
-async function resolveActorUserId(request: Request): Promise<string | null> {
+type ActorContext = {
+  userId: string | null
+  tenantId: string | null
+  organizationId: string | null
+}
+
+async function resolveActorContext(request: Request): Promise<ActorContext> {
   const staffAuth = await getAuthFromRequest(request)
-  if (staffAuth?.sub) return String(staffAuth.sub)
+  if (staffAuth?.sub) {
+    return {
+      userId: String(staffAuth.sub),
+      tenantId: staffAuth.tenantId ? String(staffAuth.tenantId) : null,
+      organizationId: staffAuth.orgId ? String(staffAuth.orgId) : null,
+    }
+  }
 
   const customerAuth = await getCustomerAuthFromRequest(request)
-  if (customerAuth?.sub) return String(customerAuth.sub)
+  if (customerAuth?.sub) {
+    const orgId =
+      typeof (customerAuth as { orgId?: unknown }).orgId === 'string'
+        ? String((customerAuth as { orgId: string }).orgId)
+        : typeof (customerAuth as { organizationId?: unknown }).organizationId === 'string'
+          ? String((customerAuth as { organizationId: string }).organizationId)
+          : null
 
-  return null
+    return {
+      userId: String(customerAuth.sub),
+      tenantId: customerAuth.tenantId ? String(customerAuth.tenantId) : null,
+      organizationId: orgId,
+    }
+  }
+
+  return { userId: null, tenantId: null, organizationId: null }
+}
+
+async function resolveScopeFromUsers(
+  em: any,
+  userIds: Array<string | null | undefined>
+): Promise<{ tenantId: string | null; organizationId: string | null }> {
+  const ids = Array.from(
+    new Set(
+      userIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
+    )
+  )
+  if (ids.length === 0) {
+    return { tenantId: null, organizationId: null }
+  }
+
+  const [staffUsers, customerUsers] = await Promise.all([
+    em.find(User, { id: { $in: ids }, deletedAt: null }),
+    em.find(CustomerUser, { id: { $in: ids }, deletedAt: null }),
+  ])
+
+  const firstStaff = (staffUsers as User[]).find((user) => user.tenantId)
+  if (firstStaff?.tenantId) {
+    return {
+      tenantId: String(firstStaff.tenantId),
+      organizationId: firstStaff.organizationId ? String(firstStaff.organizationId) : null,
+    }
+  }
+
+  const firstCustomer = (customerUsers as CustomerUser[]).find((user) => user.tenantId)
+  if (firstCustomer?.tenantId) {
+    return {
+      tenantId: String(firstCustomer.tenantId),
+      organizationId: firstCustomer.organizationId ? String(firstCustomer.organizationId) : null,
+    }
+  }
+
+  return { tenantId: null, organizationId: null }
+}
+
+async function emitTaskRealtimeEvent(
+  resolve: (name: string) => unknown,
+  em: any,
+  actorContext: ActorContext,
+  input: {
+    eventId: 'example.task.created' | 'example.task.updated' | 'example.task.deleted' | 'example.task_invitation.updated'
+    taskId: string
+    createdByUserId?: string | null
+    assignedToUserId?: string | null
+    invitationStatus?: InvitationStatus | null
+  }
+) {
+  const eventBus = resolve('eventBus') as {
+    emitEvent?: (
+      event: string,
+      payload: Record<string, unknown>,
+      options?: { persistent?: boolean }
+    ) => Promise<void>
+  }
+  if (typeof eventBus?.emitEvent !== 'function') return
+
+  const recipientUserIds = Array.from(
+    new Set(
+      [input.createdByUserId ?? null, input.assignedToUserId ?? null].filter(
+        (value): value is string => typeof value === 'string' && value.length > 0
+      )
+    )
+  )
+
+  const resolvedScope = actorContext.tenantId
+    ? { tenantId: actorContext.tenantId, organizationId: actorContext.organizationId }
+    : await resolveScopeFromUsers(em, [...recipientUserIds, actorContext.userId])
+  if (!resolvedScope.tenantId) return
+
+  const payload: Record<string, unknown> = {
+    tenantId: resolvedScope.tenantId,
+    organizationId: resolvedScope.organizationId,
+    taskId: input.taskId,
+    invitationStatus: input.invitationStatus ?? null,
+  }
+
+  if (recipientUserIds.length === 1) payload.recipientUserId = recipientUserIds[0]
+  if (recipientUserIds.length > 1) payload.recipientUserIds = recipientUserIds
+
+  try {
+    await eventBus.emitEvent(input.eventId, payload, { persistent: false })
+  } catch {
+    // Best-effort only; API mutation must not fail because real-time delivery failed.
+  }
 }
 
 async function resolveUserNames(userIds: string[], em: any) {
@@ -401,7 +514,7 @@ export async function GET(request: Request) {
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
   await ensureTaskInvitationsTableExists(em)
-  const actorUserId = await resolveActorUserId(request)
+  const actorContext = await resolveActorContext(request)
   const query = parsed.data
   const filters = buildFilters(query)
   const orderBy = buildOrderBy(query)
@@ -440,7 +553,7 @@ export async function GET(request: Request) {
   )
 
   return json({
-    items: filteredItems.map((task: Task) => mapTask(task, userNames, actorUserId, invitationMap.get(String(task.id)) ?? null)),
+    items: filteredItems.map((task: Task) => mapTask(task, userNames, actorContext.userId, invitationMap.get(String(task.id)) ?? null)),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -463,6 +576,7 @@ export async function POST(request: Request) {
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
   await ensureTaskInvitationsTableExists(em)
+  const actorContext = await resolveActorContext(request)
 
   let assignedToUserId = input.assignedToUserId ?? null
   if (!assignedToUserId && input.assignedToUsername) {
@@ -498,9 +612,24 @@ export async function POST(request: Request) {
       },
       em
     )
+    await emitTaskRealtimeEvent(resolve, em, actorContext, {
+      eventId: 'example.task_invitation.updated',
+      taskId: String(task.id),
+      createdByUserId: input.createdByUserId,
+      assignedToUserId,
+      invitationStatus: 'pending',
+    })
   } else {
     await deleteTaskInvitation(String(task.id), em)
   }
+
+  await emitTaskRealtimeEvent(resolve, em, actorContext, {
+    eventId: 'example.task.created',
+    taskId: String(task.id),
+    createdByUserId: input.createdByUserId,
+    assignedToUserId,
+    invitationStatus: assignedToUserId && assignedToUserId !== input.createdByUserId ? 'pending' : null,
+  })
 
   return json({ id: String(task.id) }, 201)
 }
@@ -517,7 +646,7 @@ export async function PUT(request: Request) {
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
   await ensureTaskInvitationsTableExists(em)
-  const actorUserId = await resolveActorUserId(request)
+  const actorContext = await resolveActorContext(request)
 
   const task = await em.findOne(Task, { id: input.id, deletedAt: null })
   if (!task) {
@@ -527,11 +656,11 @@ export async function PUT(request: Request) {
   const invitationMap = await loadInvitationMapForTasks([String(task.id)], em)
   const currentInvitation = invitationMap.get(String(task.id)) ?? null
 
-  const assignedToActor = !!actorUserId && (task.assignedToUserId ?? null) === actorUserId
-  const createdByActor = !!actorUserId && String(task.createdByUserId) === actorUserId
+  const assignedToActor = !!actorContext.userId && (task.assignedToUserId ?? null) === actorContext.userId
+  const createdByActor = !!actorContext.userId && String(task.createdByUserId) === actorContext.userId
 
   if (input.invitationAction) {
-    if (!actorUserId) {
+    if (!actorContext.userId) {
       return json({ error: 'Unauthorized' }, 401)
     }
     if (!assignedToActor) {
@@ -540,7 +669,7 @@ export async function PUT(request: Request) {
     if (!currentInvitation) {
       return json({ error: 'Invitation not found for this task.' }, 404)
     }
-    if (String(currentInvitation.recipientUserId) !== String(actorUserId)) {
+    if (String(currentInvitation.recipientUserId) !== String(actorContext.userId)) {
       return json({ error: 'Only the invitation recipient can respond.' }, 403)
     }
     if (currentInvitation.status !== 'pending') {
@@ -551,6 +680,20 @@ export async function PUT(request: Request) {
       task.deletedAt = new Date()
       await em.flush()
       await deleteTaskInvitation(String(task.id), em)
+      await emitTaskRealtimeEvent(resolve, em, actorContext, {
+        eventId: 'example.task_invitation.updated',
+        taskId: String(task.id),
+        createdByUserId: String(currentInvitation.senderUserId),
+        assignedToUserId: String(currentInvitation.recipientUserId),
+        invitationStatus: 'declined',
+      })
+      await emitTaskRealtimeEvent(resolve, em, actorContext, {
+        eventId: 'example.task.deleted',
+        taskId: String(task.id),
+        createdByUserId: String(currentInvitation.senderUserId),
+        assignedToUserId: String(currentInvitation.recipientUserId),
+        invitationStatus: 'declined',
+      })
       return json({ ok: true })
     }
 
@@ -564,6 +707,20 @@ export async function PUT(request: Request) {
       },
       em
     )
+    await emitTaskRealtimeEvent(resolve, em, actorContext, {
+      eventId: 'example.task_invitation.updated',
+      taskId: String(task.id),
+      createdByUserId: String(currentInvitation.senderUserId),
+      assignedToUserId: String(currentInvitation.recipientUserId),
+      invitationStatus: nextInvitationStatus,
+    })
+    await emitTaskRealtimeEvent(resolve, em, actorContext, {
+      eventId: 'example.task.updated',
+      taskId: String(task.id),
+      createdByUserId: String(currentInvitation.senderUserId),
+      assignedToUserId: String(currentInvitation.recipientUserId),
+      invitationStatus: nextInvitationStatus,
+    })
 
     return json({ ok: true })
   }
@@ -627,22 +784,47 @@ export async function PUT(request: Request) {
   await em.flush()
 
   const effectiveAssignee = hasAssignedUserChange ? (resolvedAssignedToUserId ?? null) : (task.assignedToUserId ?? null)
+  let nextInvitationStatus: InvitationStatus | null = null
   if (effectiveAssignee && effectiveAssignee !== String(task.createdByUserId)) {
+    nextInvitationStatus =
+      currentInvitation && currentInvitation.recipientUserId === effectiveAssignee
+        ? currentInvitation.status
+        : 'pending'
+
     await upsertTaskInvitation(
       {
         taskId: String(task.id),
         senderUserId: String(task.createdByUserId),
         recipientUserId: effectiveAssignee,
-        status:
-          currentInvitation && currentInvitation.recipientUserId === effectiveAssignee
-            ? currentInvitation.status
-            : 'pending',
+        status: nextInvitationStatus,
       },
       em
     )
+    await emitTaskRealtimeEvent(resolve, em, actorContext, {
+      eventId: 'example.task_invitation.updated',
+      taskId: String(task.id),
+      createdByUserId: String(task.createdByUserId),
+      assignedToUserId: effectiveAssignee,
+      invitationStatus: nextInvitationStatus,
+    })
   } else {
     await deleteTaskInvitation(String(task.id), em)
+    await emitTaskRealtimeEvent(resolve, em, actorContext, {
+      eventId: 'example.task_invitation.updated',
+      taskId: String(task.id),
+      createdByUserId: String(task.createdByUserId),
+      assignedToUserId: null,
+      invitationStatus: null,
+    })
   }
+
+  await emitTaskRealtimeEvent(resolve, em, actorContext, {
+    eventId: 'example.task.updated',
+    taskId: String(task.id),
+    createdByUserId: String(task.createdByUserId),
+    assignedToUserId: task.assignedToUserId ?? null,
+    invitationStatus: nextInvitationStatus,
+  })
 
   return json({ ok: true })
 }
@@ -658,20 +840,27 @@ export async function DELETE(request: Request) {
   const em = resolve('em') as any
   await ensureTasksTableExists(em)
   await ensureTaskInvitationsTableExists(em)
-  const actorUserId = await resolveActorUserId(request)
+  const actorContext = await resolveActorContext(request)
   const task = await em.findOne(Task, { id: parsed.data.id, deletedAt: null })
   if (!task) {
     return json({ error: 'Task not found' }, 404)
   }
 
-  const assignedToActor = !!actorUserId && (task.assignedToUserId ?? null) === actorUserId
-  const createdByActor = !!actorUserId && String(task.createdByUserId) === actorUserId
+  const assignedToActor = !!actorContext.userId && (task.assignedToUserId ?? null) === actorContext.userId
+  const createdByActor = !!actorContext.userId && String(task.createdByUserId) === actorContext.userId
   if (assignedToActor && !createdByActor) {
     return json({ error: 'Assigned users cannot delete this task. You can leave it by unassigning yourself.' }, 403)
   }
 
   task.deletedAt = new Date()
   await em.flush()
+  await emitTaskRealtimeEvent(resolve, em, actorContext, {
+    eventId: 'example.task.deleted',
+    taskId: String(task.id),
+    createdByUserId: String(task.createdByUserId),
+    assignedToUserId: task.assignedToUserId ?? null,
+    invitationStatus: null,
+  })
   return json({ ok: true })
 }
 

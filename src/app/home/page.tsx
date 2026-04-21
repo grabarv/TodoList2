@@ -2,6 +2,7 @@ import { resolveTranslations } from "@open-mercato/shared/lib/i18n/server"
 import { getAuthFromCookies } from "@open-mercato/shared/lib/auth/server"
 import { HomeSidebar } from "@/components/HomeSidebar"
 import { TasksOverview } from "@/components/TasksOverview"
+import { TaskRealtimeRefresh } from "@/components/TaskRealtimeRefresh"
 import type { TaskItem } from "@/components/tasks/types"
 
 async function fetchTasks(userId: string) {
@@ -85,6 +86,7 @@ export default async function SimpleHomePage() {
 
   return (
     <main className="min-h-svh w-full bg-muted/20 md:flex">
+      <TaskRealtimeRefresh />
       <HomeSidebar userId={effectiveUserId} />
 
       <section className="flex-1 p-4 md:p-8">
