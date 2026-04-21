@@ -1,16 +1,7 @@
 "use client"
-
-import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@open-mercato/ui/primitives/dialog"
 import { CheckCircle2, Clock } from "lucide-react"
 
 type TaskItem = {
@@ -53,13 +44,6 @@ function getStatusIcon(isDone: boolean) {
     return <CheckCircle2 className="w-4 h-4 text-green-600" />
   }
   return <Clock className="w-4 h-4 text-amber-600" />
-}
-
-function formatDate(value?: string | null) {
-  if (!value) return "Not set"
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return value
-  return parsed.toLocaleString()
 }
 
 function TaskListCard({
@@ -121,7 +105,6 @@ function TaskListCard({
 
 export function TasksOverview({ created, assigned }: TasksOverviewProps) {
   const router = useRouter()
-  const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null)
 
   return (
     <>
@@ -130,82 +113,19 @@ export function TasksOverview({ created, assigned }: TasksOverviewProps) {
           title="My Tasks"
           description={`Tasks you created (${created.length})`}
           tasks={created}
-          onSelect={setSelectedTask}
+          onSelect={(task) => {
+            router.push(`/home/tasks/${task.id}`)
+          }}
         />
         <TaskListCard
           title="Assigned to Me"
           description={`Tasks assigned to you (${assigned.length})`}
           tasks={assigned}
-          onSelect={setSelectedTask}
+          onSelect={(task) => {
+            router.push(`/home/tasks/${task.id}`)
+          }}
         />
       </div>
-
-      <Dialog
-        open={Boolean(selectedTask)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedTask(null)
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{selectedTask?.title ?? "Task details"}</DialogTitle>
-            <DialogDescription>Complete information for this task.</DialogDescription>
-          </DialogHeader>
-
-          {selectedTask ? (
-            <div className="space-y-3 text-sm">
-              <div>
-                <p className="text-muted-foreground">Description</p>
-                <p>{selectedTask.description || "No description"}</p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <p className="text-muted-foreground">Priority</p>
-                  <p className="capitalize">{selectedTask.priority_level}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Status</p>
-                  <p>{selectedTask.is_done ? "Done" : "Pending"}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Due date</p>
-                  <p>{formatDate(selectedTask.due_date)}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Created at</p>
-                  <p>{formatDate(selectedTask.created_at)}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Updated at</p>
-                  <p>{formatDate(selectedTask.updated_at)}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Assigned user</p>
-                  <p>{selectedTask.assigned_to_user_name || "Not assigned"}</p>
-                </div>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Created by</p>
-                <p>{selectedTask.created_by_user_name || "Unknown user"}</p>
-              </div>
-              <div className="pt-2">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    const taskId = selectedTask.id
-                    setSelectedTask(null)
-                    router.push(`/home/tasks/${taskId}/edit`)
-                  }}
-                >
-                  Edit task
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
     </>
   )
 }
