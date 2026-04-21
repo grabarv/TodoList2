@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { useRouter } from "next/navigation"
-import { deleteTask, leaveTask } from "@/components/tasks/api"
+import { deleteTask, leaveTask, markTaskDone } from "@/components/tasks/api"
 import { useTaskDetails } from "@/components/task-details/useTaskDetails"
 import { TaskDetailsPageContent } from "./TaskDetailsPageContent"
 
@@ -23,6 +23,7 @@ jest.mock("next/navigation", () => ({
 jest.mock("@/components/tasks/api", () => ({
   deleteTask: jest.fn(),
   leaveTask: jest.fn(),
+  markTaskDone: jest.fn(),
 }))
 
 jest.mock("@/components/task-details/useTaskDetails", () => ({
@@ -63,6 +64,7 @@ jest.mock("@/components/task-details/DeleteTaskDialog", () => ({
 const mockUseRouter = useRouter as jest.Mock
 const mockDeleteTask = deleteTask as jest.MockedFunction<typeof deleteTask>
 const mockLeaveTask = leaveTask as jest.MockedFunction<typeof leaveTask>
+const mockMarkTaskDone = markTaskDone as jest.MockedFunction<typeof markTaskDone>
 const mockUseTaskDetails = useTaskDetails as jest.MockedFunction<typeof useTaskDetails>
 const pushMock = jest.fn()
 const refreshMock = jest.fn()
@@ -151,5 +153,30 @@ describe("TaskDetailsPageContent", () => {
     render(<TaskDetailsPageContent taskId="task-1" />)
     fireEvent.click(screen.getByRole("button", { name: "Edit task" }))
     expect(pushMock).toHaveBeenCalledWith("/home/tasks/task-1/edit")
+  })
+
+  it("allows assigned user to mark task as done", async () => {
+    mockUseTaskDetails.mockReturnValue({
+      loading: false,
+      error: null,
+      task: {
+        id: "task-1",
+        title: "Task 1",
+        priority_level: "normal",
+        created_by_user_id: "u1",
+        is_done: false,
+        can_edit: false,
+        can_delete: false,
+        can_leave: false,
+        can_mark_done: true,
+      },
+    })
+    mockMarkTaskDone.mockResolvedValue({ ok: true, status: 200, result: { ok: true } } as never)
+
+    render(<TaskDetailsPageContent taskId="task-1" />)
+    fireEvent.click(screen.getByRole("button", { name: "Mark as done" }))
+
+    await waitFor(() => expect(mockMarkTaskDone).toHaveBeenCalledWith("task-1"))
+    expect(refreshMock).toHaveBeenCalled()
   })
 })

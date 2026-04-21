@@ -53,6 +53,7 @@ const taskListItemSchema = z.object({
   task_status: taskStatusSchema,
   can_accept_invitation: z.boolean().optional(),
   can_decline_invitation: z.boolean().optional(),
+  can_mark_done: z.boolean().optional(),
   can_edit: z.boolean().optional(),
   can_delete: z.boolean().optional(),
   can_leave: z.boolean().optional(),
@@ -134,6 +135,11 @@ function mapTask(
     invitation?.status === 'pending' &&
     String(invitation.recipientUserId) === actorUserId
   const canDeclineInvitation = canAcceptInvitation
+  const canMarkDone =
+    assignedToActor &&
+    !createdByActor &&
+    invitation?.status !== 'pending' &&
+    !task.isDone
   const canEdit = createdByActor
   const canDelete = createdByActor
 
@@ -151,6 +157,7 @@ function mapTask(
     task_status: computeTaskStatus(task, invitation),
     can_accept_invitation: canAcceptInvitation,
     can_decline_invitation: canDeclineInvitation,
+    can_mark_done: canMarkDone,
     can_edit: canEdit,
     can_delete: canDelete,
     can_leave: canLeave,
@@ -757,6 +764,11 @@ export async function PUT(request: Request) {
       input.dueDate === undefined ||
       (input.dueDate ? new Date(input.dueDate).toISOString() : null) === (task.dueDate ? task.dueDate.toISOString() : null)
     const statusUnchanged = input.isDone === undefined || input.isDone === task.isDone
+    const canUseMarkDoneAction =
+      currentInvitation?.status !== 'pending' &&
+      input.isDone === true &&
+      task.isDone === false &&
+      !hasAssignedUserChange
     const onlyLeaveAction =
       nextAssigned === null &&
       titleUnchanged &&
@@ -765,7 +777,7 @@ export async function PUT(request: Request) {
       dueDateUnchanged &&
       statusUnchanged
 
-    if (!onlyLeaveAction) {
+    if (!onlyLeaveAction && !canUseMarkDoneAction) {
       return json({ error: 'Assigned users cannot edit this task. You can only leave the task.' }, 403)
     }
   }

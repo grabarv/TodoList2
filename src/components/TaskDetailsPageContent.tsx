@@ -1,10 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { acceptTaskInvitation, declineTaskInvitation, deleteTask, leaveTask } from "@/components/tasks/api"
+import { acceptTaskInvitation, declineTaskInvitation, deleteTask, leaveTask, markTaskDone } from "@/components/tasks/api"
 import { useTaskDetails } from "@/components/task-details/useTaskDetails"
 import { TaskDetailsBody } from "@/components/task-details/TaskDetailsBody"
 import { DeleteTaskDialog } from "@/components/task-details/DeleteTaskDialog"
@@ -23,6 +23,22 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
   const [leaveError, setLeaveError] = useState<string | null>(null)
   const [responding, setResponding] = useState<"accept" | "decline" | null>(null)
   const [respondError, setRespondError] = useState<string | null>(null)
+  const [markingDone, setMarkingDone] = useState(false)
+  const [markDoneError, setMarkDoneError] = useState<string | null>(null)
+  const [markedDoneLocal, setMarkedDoneLocal] = useState(false)
+
+  useEffect(() => {
+    setMarkedDoneLocal(false)
+  }, [taskId])
+
+  const effectiveTask = task
+    ? {
+        ...task,
+        is_done: markedDoneLocal ? true : task.is_done,
+        task_status: markedDoneLocal ? "done" : task.task_status,
+        can_mark_done: markedDoneLocal ? false : task.can_mark_done,
+      }
+    : null
 
   async function handleDeleteTask() {
     setDeleting(true)
@@ -86,6 +102,24 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
     }
   }
 
+  async function handleMarkDone() {
+    setMarkingDone(true)
+    setMarkDoneError(null)
+    try {
+      const response = await markTaskDone(taskId)
+      if (!response.ok) {
+        setMarkDoneError(response.result?.error || "Failed to mark task as done.")
+        return
+      }
+      setMarkedDoneLocal(true)
+      router.refresh()
+    } catch {
+      setMarkDoneError("Failed to mark task as done.")
+    } finally {
+      setMarkingDone(false)
+    }
+  }
+
   return (
     <main className="min-h-svh w-full bg-muted/20 p-4 md:p-8">
       <Card className="mx-auto w-full max-w-2xl">
@@ -98,14 +132,15 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           {leaveError ? <p className="text-sm text-destructive">{leaveError}</p> : null}
           {respondError ? <p className="text-sm text-destructive">{respondError}</p> : null}
+          {markDoneError ? <p className="text-sm text-destructive">{markDoneError}</p> : null}
 
-          {!loading && !error && task ? <TaskDetailsBody task={task} /> : null}
+          {!loading && !error && effectiveTask ? <TaskDetailsBody task={effectiveTask} /> : null}
 
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="outline" onClick={() => router.push("/home")}>
               Back
             </Button>
-            {task?.can_accept_invitation ? (
+            {effectiveTask?.can_accept_invitation ? (
               <Button
                 type="button"
                 variant="outline"
@@ -115,7 +150,7 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
                 {responding === "decline" ? "Declining..." : "Decline invitation"}
               </Button>
             ) : null}
-            {task?.can_accept_invitation ? (
+            {effectiveTask?.can_accept_invitation ? (
               <Button
                 type="button"
                 onClick={() => handleInvitationAction("accept")}
@@ -124,12 +159,22 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
                 {responding === "accept" ? "Accepting..." : "Accept invitation"}
               </Button>
             ) : null}
-            {task?.can_leave ? (
+            {effectiveTask?.can_leave ? (
               <Button type="button" variant="outline" onClick={handleLeaveTask} disabled={loading || Boolean(error) || leaving}>
                 {leaving ? "Leaving..." : "Leave task"}
               </Button>
             ) : null}
-            {task?.can_delete !== false ? (
+            {effectiveTask?.can_mark_done ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleMarkDone}
+                disabled={loading || Boolean(error) || markingDone}
+              >
+                {markingDone ? "Marking..." : "Mark as done"}
+              </Button>
+            ) : null}
+            {effectiveTask?.can_delete !== false ? (
               <Button
                 type="button"
                 variant="destructive"
@@ -142,7 +187,7 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
                 Delete task
               </Button>
             ) : null}
-            {task?.can_edit !== false ? (
+            {effectiveTask?.can_edit !== false ? (
               <Button
                 type="button"
                 onClick={() => router.push(`/home/tasks/${taskId}/edit`)}

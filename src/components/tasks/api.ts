@@ -48,3 +48,11 @@ export async function declineTaskInvitation(id: string) {
     body: JSON.stringify({ id, invitationAction: "decline" }),
   })
 }
+
+export async function markTaskDone(id: string) {
+  return apiCall<{ ok?: boolean; error?: string }>("/api/example/tasks", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, isDone: true }),
+  })
+}

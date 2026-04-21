@@ -9,6 +9,7 @@ export type TaskItem = {
   task_status?: "pending_acceptance" | "active" | "declined" | "done"
   can_accept_invitation?: boolean
   can_decline_invitation?: boolean
+  can_mark_done?: boolean
   due_date?: string | null
   assigned_to_user_id?: string | null
   assigned_to_user_name?: string | null
