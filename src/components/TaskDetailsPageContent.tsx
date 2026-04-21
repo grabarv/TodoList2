@@ -2,37 +2,14 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { apiCall } from "@open-mercato/ui/backend/utils/apiCall"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-
-type TaskItem = {
-  id: string
-  title: string
-  description?: string | null
-  priority_level: "low" | "normal" | "high" | "critical"
-  due_date?: string | null
-  assigned_to_user_name?: string | null
-  created_by_user_name?: string | null
-  is_done: boolean
-  created_at?: string
-  updated_at?: string
-}
-
-type TaskListResponse = {
-  items?: TaskItem[]
-  error?: string
-}
+import { fetchTaskById } from "@/components/tasks/api"
+import type { TaskItem } from "@/components/tasks/types"
+import { formatDateTime } from "@/components/tasks/utils"
 
 type TaskDetailsPageContentProps = {
   taskId: string
-}
-
-function formatDate(value?: string | null) {
-  if (!value) return "Not set"
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return value
-  return parsed.toLocaleString()
 }
 
 export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) {
@@ -55,10 +32,7 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
       setError(null)
 
       try {
-        const response = await apiCall<TaskListResponse>(
-          `/api/example/tasks?id=${encodeURIComponent(taskId)}&pageSize=1`,
-          { method: "GET" }
-        )
+        const response = await fetchTaskById(taskId)
 
         if (!response.ok) {
           if (!active) return
@@ -119,7 +93,7 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
                 </div>
                 <div>
                   <p className="text-muted-foreground">Due date</p>
-                  <p>{formatDate(task.due_date)}</p>
+                  <p>{formatDateTime(task.due_date)}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Created by</p>
@@ -131,7 +105,7 @@ export function TaskDetailsPageContent({ taskId }: TaskDetailsPageContentProps) 
                 </div>
                 <div>
                   <p className="text-muted-foreground">Updated at</p>
-                  <p>{formatDate(task.updated_at)}</p>
+                  <p>{formatDateTime(task.updated_at)}</p>
                 </div>
               </div>
             </>

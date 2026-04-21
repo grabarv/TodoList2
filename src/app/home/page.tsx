@@ -2,21 +2,7 @@ import { resolveTranslations } from "@open-mercato/shared/lib/i18n/server"
 import { getAuthFromCookies } from "@open-mercato/shared/lib/auth/server"
 import { HomeSidebar } from "@/components/HomeSidebar"
 import { TasksOverview } from "@/components/TasksOverview"
-
-type TaskItem = {
-  id: string
-  title: string
-  description?: string | null
-  priority_level: "low" | "normal" | "high" | "critical"
-  due_date?: string | null
-  assigned_to_user_id?: string | null
-  assigned_to_user_name?: string | null
-  created_by_user_id: string
-  created_by_user_name?: string | null
-  is_done: boolean
-  created_at?: string
-  updated_at?: string
-}
+import type { TaskItem } from "@/components/tasks/types"
 
 async function fetchTasks(userId: string) {
   try {

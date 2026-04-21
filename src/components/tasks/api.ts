@@ -1,0 +1,18 @@
+"use client"
+
+import { apiCall } from "@open-mercato/ui/backend/utils/apiCall"
+import type { TaskListResponse, TaskUpdatePayload } from "./types"
+
+export async function fetchTaskById(taskId: string) {
+  return apiCall<TaskListResponse>(`/api/example/tasks?id=${encodeURIComponent(taskId)}&pageSize=1`, {
+    method: "GET",
+  })
+}
+
+export async function updateTask(payload: TaskUpdatePayload) {
+  return apiCall<{ ok?: boolean; error?: string }>("/api/example/tasks", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+}
