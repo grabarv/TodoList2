@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { CheckCircle2, Clock } from "lucide-react"
@@ -64,6 +65,26 @@ type TaskListCardProps = {
 }
 
 export function TaskListCard({ title, description, tasks, onSelect }: TaskListCardProps) {
+  const [statusFilter, setStatusFilter] = useState<"all" | "done" | "undone">("all")
+  const [dueFilter, setDueFilter] = useState<"all" | "overdue" | "upcoming">("all")
+
+  const now = new Date()
+  const filteredTasks = tasks.filter((task) => {
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "done" ? task.is_done : !task.is_done)
+
+    if (!matchesStatus) return false
+
+    if (dueFilter === "all") return true
+
+    if (!task.due_date) return false
+    const dueDate = new Date(task.due_date)
+    if (Number.isNaN(dueDate.getTime())) return false
+
+    return dueFilter === "overdue" ? dueDate.getTime() < now.getTime() : dueDate.getTime() >= now.getTime()
+  })
+
   return (
     <Card className="h-fit">
       <CardHeader className="pb-3">
@@ -71,11 +92,34 @@ export function TaskListCard({ title, description, tasks, onSelect }: TaskListCa
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>
-        {tasks.length === 0 ? (
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <select
+            aria-label={`${title} status filter`}
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as "all" | "done" | "undone")}
+            className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+          >
+            <option value="all">All status</option>
+            <option value="done">Done</option>
+            <option value="undone">Undone</option>
+          </select>
+          <select
+            aria-label={`${title} due date filter`}
+            value={dueFilter}
+            onChange={(event) => setDueFilter(event.target.value as "all" | "overdue" | "upcoming")}
+            className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+          >
+            <option value="all">All due dates</option>
+            <option value="overdue">Overdue</option>
+            <option value="upcoming">Upcoming</option>
+          </select>
+        </div>
+
+        {filteredTasks.length === 0 ? (
           <p className="text-sm text-muted-foreground">No tasks yet</p>
         ) : (
           <div className="space-y-3">
-            {tasks.slice(0, 5).map((task) => (
+            {filteredTasks.slice(0, 5).map((task) => (
               <Button
                 key={task.id}
                 type="button"

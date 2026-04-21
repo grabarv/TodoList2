@@ -74,4 +74,57 @@ describe("TaskListCard", () => {
     expect(screen.getByText("Due in 2d")).toBeInTheDocument()
     expect(screen.getByText("Overdue by 3h")).toBeInTheDocument()
   })
+
+  it("filters tasks by done/undone and overdue/upcoming", () => {
+    const tasks: TaskItem[] = [
+      {
+        id: "done-before",
+        title: "Done before",
+        priority_level: "normal",
+        due_date: "2029-12-31T21:00:00.000Z",
+        is_done: true,
+        created_by_user_id: "user-1",
+      },
+      {
+        id: "undone-after",
+        title: "Undone after",
+        priority_level: "normal",
+        due_date: "2030-01-02T00:00:00.000Z",
+        is_done: false,
+        created_by_user_id: "user-1",
+      },
+      {
+        id: "undone-no-due",
+        title: "Undone no due",
+        priority_level: "normal",
+        due_date: null,
+        is_done: false,
+        created_by_user_id: "user-1",
+      },
+    ]
+
+    render(<TaskListCard title="Own Tasks" description="desc" tasks={tasks} onSelect={jest.fn()} />)
+
+    fireEvent.change(screen.getByLabelText("Own Tasks status filter"), { target: { value: "done" } })
+    expect(screen.getByText("Done before")).toBeInTheDocument()
+    expect(screen.queryByText("Undone after")).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText("Own Tasks status filter"), { target: { value: "undone" } })
+    expect(screen.queryByText("Done before")).not.toBeInTheDocument()
+    expect(screen.getByText("Undone after")).toBeInTheDocument()
+    expect(screen.getByText("Undone no due")).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText("Own Tasks due date filter"), { target: { value: "overdue" } })
+    expect(screen.queryByText("Undone after")).not.toBeInTheDocument()
+    expect(screen.queryByText("Undone no due")).not.toBeInTheDocument()
+    expect(screen.getByText("No tasks yet")).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText("Own Tasks status filter"), { target: { value: "all" } })
+    expect(screen.getByText("Done before")).toBeInTheDocument()
+    expect(screen.queryByText("Undone no due")).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText("Own Tasks due date filter"), { target: { value: "upcoming" } })
+    expect(screen.getByText("Undone after")).toBeInTheDocument()
+    expect(screen.queryByText("Done before")).not.toBeInTheDocument()
+  })
 })
