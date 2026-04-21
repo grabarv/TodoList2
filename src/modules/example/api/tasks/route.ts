@@ -1,20 +1,7 @@
 import { z } from 'zod'
-import { makeCrudRoute, type CrudCtx } from '@open-mercato/shared/lib/crud/factory'
-import { CrudHttpError } from '@open-mercato/shared/lib/crud/errors'
-import { E } from '@/.mercato/generated/entities.ids.generated'
-import {
-  assigned_to_user_id,
-  created_at,
-  created_by_user_id,
-  description,
-  due_date,
-  id,
-  is_done,
-  priority_level,
-  title,
-  updated_at,
-} from '@/.mercato/generated/entities/task'
+import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { User } from '@open-mercato/core/modules/auth/data/entities'
+import { CustomerUser } from '@open-mercato/core/modules/customer_accounts/data/entities'
 import { Task } from '../../data/entities'
 import {
   taskCreateSchema,
@@ -30,6 +17,13 @@ import {
   createExamplePagedListResponseSchema,
   exampleOkSchema,
 } from '../openapi'
+
+export const metadata = {
+  GET: { requireAuth: false },
+  POST: { requireAuth: false },
+  PUT: { requireAuth: false },
+  DELETE: { requireAuth: false },
+}
 
 const taskListItemSchema = z.object({
   id: z.string().uuid(),
@@ -48,12 +42,48 @@ const taskCreatedSchema = z.object({
   id: z.string().uuid(),
 })
 
-type UserValidationInput = {
-  createdByUserId?: string
-  assignedToUserId?: string | null
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
 }
 
-async function ensureTaskUserIdsExist(input: UserValidationInput, ctx: CrudCtx) {
+async function ensureTasksTableExists(em: any) {
+  await em.getConnection().execute(`
+    create table if not exists "tasks" (
+      "id" uuid not null default gen_random_uuid(),
+      "title" text not null,
+      "description" text null,
+      "priority_level" text not null default 'normal',
+      "due_date" timestamptz null,
+      "assigned_to_user_id" uuid null,
+      "created_by_user_id" uuid not null,
+      "is_done" boolean not null default false,
+      "created_at" timestamptz not null,
+      "updated_at" timestamptz not null,
+      "deleted_at" timestamptz null,
+      constraint "tasks_pkey" primary key ("id")
+    );
+  `)
+}
+
+function mapTask(task: Task) {
+  return {
+    id: String(task.id),
+    title: String(task.title),
+    description: task.description ?? null,
+    priority_level: task.priorityLevel,
+    due_date: task.dueDate ? task.dueDate.toISOString() : null,
+    assigned_to_user_id: task.assignedToUserId ?? null,
+    created_by_user_id: String(task.createdByUserId),
+    is_done: Boolean(task.isDone),
+    created_at: task.createdAt?.toISOString?.(),
+    updated_at: task.updatedAt?.toISOString?.(),
+  }
+}
+
+async function ensureTaskUserIdsExist(input: { createdByUserId?: string; assignedToUserId?: string | null }, em: any) {
   const candidateIds = Array.from(
     new Set(
       [input.createdByUserId, input.assignedToUserId].filter(
@@ -64,21 +94,19 @@ async function ensureTaskUserIdsExist(input: UserValidationInput, ctx: CrudCtx) 
 
   if (candidateIds.length === 0) return
 
-  const em = ctx.container.resolve<any>('em')
-  const users = await em.find(User, {
+  const staffUsers = await em.find(User, {
     id: { $in: candidateIds },
     deletedAt: null,
-    ...(ctx.auth?.tenantId
-      ? {
-          $or: [
-            { tenantId: ctx.auth.tenantId },
-            { tenantId: null },
-          ],
-        }
-      : {}),
+  })
+  const customerUsers = await em.find(CustomerUser, {
+    id: { $in: candidateIds },
+    deletedAt: null,
   })
 
-  const existingIds = new Set(users.map((user: User) => String(user.id)))
+  const existingIds = new Set([
+    ...staffUsers.map((user: User) => String(user.id)),
+    ...customerUsers.map((user: CustomerUser) => String(user.id)),
+  ])
   const fields: Record<string, string> = {}
 
   if (input.createdByUserId && !existingIds.has(input.createdByUserId)) {
@@ -89,117 +117,167 @@ async function ensureTaskUserIdsExist(input: UserValidationInput, ctx: CrudCtx) 
   }
 
   if (Object.keys(fields).length > 0) {
-    throw new CrudHttpError(400, {
-      error: 'Referenced user does not exist',
-      fields,
-    })
+    return json({ error: 'Referenced user does not exist', fields }, 400)
+  }
+
+  return null
+}
+
+function buildFilters(query: TaskListQuery) {
+  const filters: Record<string, unknown> = {}
+  if (!query.withDeleted) filters.deletedAt = null
+  if (query.id) filters.id = query.id
+  if (query.title) filters.title = { $ilike: `%${query.title}%` }
+  if (query.priorityLevel) filters.priorityLevel = query.priorityLevel
+  if (query.assignedToUserId) filters.assignedToUserId = query.assignedToUserId
+  if (query.createdByUserId) filters.createdByUserId = query.createdByUserId
+  if (query.isDone !== undefined) filters.isDone = query.isDone
+  if (query.dueFrom || query.dueTo) {
+    const range: { $gte?: Date; $lte?: Date } = {}
+    if (query.dueFrom) range.$gte = new Date(query.dueFrom)
+    if (query.dueTo) range.$lte = new Date(query.dueTo)
+    filters.dueDate = range
+  }
+  return filters
+}
+
+function buildOrderBy(query: TaskListQuery) {
+  const direction = query.sortDir === 'asc' ? 'asc' : 'desc'
+  switch (query.sortField) {
+    case 'id':
+      return { id: direction }
+    case 'title':
+      return { title: direction }
+    case 'priority_level':
+      return { priorityLevel: direction }
+    case 'due_date':
+      return { dueDate: direction }
+    case 'is_done':
+      return { isDone: direction }
+    case 'updated_at':
+      return { updatedAt: direction }
+    case 'created_at':
+    default:
+      return { createdAt: direction }
   }
 }
 
-const routeHooks = {
-  beforeCreate: async (input: TaskCreateInput, ctx: CrudCtx) => {
-    await ensureTaskUserIdsExist(input, ctx)
-    return input
-  },
-  beforeUpdate: async (input: TaskUpdateInput, ctx: CrudCtx) => {
-    if (Object.prototype.hasOwnProperty.call(input, 'assignedToUserId')) {
-      await ensureTaskUserIdsExist({ assignedToUserId: input.assignedToUserId ?? null }, ctx)
-    }
-    return input
-  },
+export async function GET(request: Request) {
+  const parsed = taskListSchema.safeParse(Object.fromEntries(new URL(request.url).searchParams.entries()))
+  if (!parsed.success) {
+    return json({ error: 'Invalid query', issues: parsed.error.issues }, 400)
+  }
+
+  const { resolve } = await createRequestContainer()
+  const em = resolve('em') as any
+  await ensureTasksTableExists(em)
+  const query = parsed.data
+  const filters = buildFilters(query)
+  const orderBy = buildOrderBy(query)
+
+  const [items, total] = await em.findAndCount(Task, filters, {
+    orderBy,
+    limit: query.pageSize,
+    offset: (query.page - 1) * query.pageSize,
+  })
+
+  return json({
+    items: items.map(mapTask),
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  })
 }
 
-export const { metadata, GET, POST, PUT, DELETE } = makeCrudRoute({
-  metadata: {
-    GET: { requireAuth: true, requireFeatures: ['example.todos.view'] },
-    POST: { requireAuth: true, requireFeatures: ['example.todos.manage'] },
-    PUT: { requireAuth: true, requireFeatures: ['example.todos.manage'] },
-    DELETE: { requireAuth: true, requireFeatures: ['example.todos.manage'] },
-  },
-  orm: {
-    entity: Task,
-    idField: 'id',
-    softDeleteField: 'deletedAt',
-  },
-  indexer: { entityType: E.example.task },
-  list: {
-    schema: taskListSchema,
-    entityId: E.example.task,
-    fields: [
-      id,
-      title,
-      description,
-      priority_level,
-      due_date,
-      assigned_to_user_id,
-      created_by_user_id,
-      is_done,
-      created_at,
-      updated_at,
-    ],
-    sortFieldMap: {
-      id,
-      title,
-      priority_level,
-      due_date,
-      is_done,
-      created_at,
-      updated_at,
-    },
-    buildFilters: async (query: TaskListQuery) => {
-      const filters: Record<string, unknown> = {}
-      if (query.id) filters.id = query.id
-      if (query.title) filters.title = { $ilike: `%${query.title}%` }
-      if (query.priorityLevel) filters.priority_level = query.priorityLevel
-      if (query.assignedToUserId) filters.assigned_to_user_id = query.assignedToUserId
-      if (query.createdByUserId) filters.created_by_user_id = query.createdByUserId
-      if (query.isDone !== undefined) filters.is_done = query.isDone
-      if (query.dueFrom || query.dueTo) {
-        const range: { $gte?: Date; $lte?: Date } = {}
-        if (query.dueFrom) range.$gte = new Date(query.dueFrom)
-        if (query.dueTo) range.$lte = new Date(query.dueTo)
-        filters.due_date = range
-      }
-      return filters
-    },
-  },
-  create: {
-    schema: taskCreateSchema,
-    mapToEntity: (input: TaskCreateInput) => ({
-      title: input.title,
-      description: input.description ?? null,
-      priorityLevel: input.priorityLevel,
-      dueDate: input.dueDate ? new Date(input.dueDate) : null,
-      assignedToUserId: input.assignedToUserId ?? null,
-      createdByUserId: input.createdByUserId,
-      isDone: input.isDone ?? false,
-    }),
-    response: (entity) => ({ id: String(entity.id) }),
-  },
-  update: {
-    schema: taskUpdateSchema,
-    getId: (input: TaskUpdateInput) => input.id,
-    applyToEntity: (entity, input: TaskUpdateInput) => {
-      if (input.title !== undefined) entity.title = input.title
-      if (input.description !== undefined) entity.description = input.description ?? null
-      if (input.priorityLevel !== undefined) entity.priorityLevel = input.priorityLevel
-      if (Object.prototype.hasOwnProperty.call(input, 'dueDate')) {
-        entity.dueDate = input.dueDate ? new Date(input.dueDate) : null
-      }
-      if (Object.prototype.hasOwnProperty.call(input, 'assignedToUserId')) {
-        entity.assignedToUserId = input.assignedToUserId ?? null
-      }
-      if (input.isDone !== undefined) entity.isDone = input.isDone
-    },
-    response: () => ({ ok: true }),
-  },
-  del: {
-    idFrom: 'body',
-    softDelete: true,
-    response: () => ({ ok: true }),
-  },
-  hooks: routeHooks,
-})
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => ({}))
+  const parsed = taskCreateSchema.safeParse(body)
+  if (!parsed.success) {
+    return json({ error: 'Invalid payload', issues: parsed.error.issues }, 400)
+  }
+
+  const input: TaskCreateInput = parsed.data
+  if (!input.createdByUserId) {
+    return json({ error: 'createdByUserId is required' }, 400)
+  }
+
+  const { resolve } = await createRequestContainer()
+  const em = resolve('em') as any
+  await ensureTasksTableExists(em)
+
+  const usersError = await ensureTaskUserIdsExist(input, em)
+  if (usersError) return usersError
+
+  const task = em.create(Task, {
+    title: input.title,
+    description: input.description ?? null,
+    priorityLevel: input.priorityLevel,
+    dueDate: input.dueDate ? new Date(input.dueDate) : null,
+    assignedToUserId: input.assignedToUserId ?? null,
+    createdByUserId: input.createdByUserId,
+    isDone: input.isDone ?? false,
+  })
+  await em.persistAndFlush(task)
+
+  return json({ id: String(task.id) }, 201)
+}
+
+export async function PUT(request: Request) {
+  const body = await request.json().catch(() => ({}))
+  const parsed = taskUpdateSchema.safeParse(body)
+  if (!parsed.success) {
+    return json({ error: 'Invalid payload', issues: parsed.error.issues }, 400)
+  }
+
+  const input: TaskUpdateInput = parsed.data
+  const { resolve } = await createRequestContainer()
+  const em = resolve('em') as any
+  await ensureTasksTableExists(em)
+
+  const task = await em.findOne(Task, { id: input.id, deletedAt: null })
+  if (!task) {
+    return json({ error: 'Task not found' }, 404)
+  }
+
+  if (Object.prototype.hasOwnProperty.call(input, 'assignedToUserId')) {
+    const usersError = await ensureTaskUserIdsExist({ assignedToUserId: input.assignedToUserId ?? null }, em)
+    if (usersError) return usersError
+  }
+
+  if (input.title !== undefined) task.title = input.title
+  if (input.description !== undefined) task.description = input.description ?? null
+  if (input.priorityLevel !== undefined) task.priorityLevel = input.priorityLevel
+  if (Object.prototype.hasOwnProperty.call(input, 'dueDate')) {
+    task.dueDate = input.dueDate ? new Date(input.dueDate) : null
+  }
+  if (Object.prototype.hasOwnProperty.call(input, 'assignedToUserId')) {
+    task.assignedToUserId = input.assignedToUserId ?? null
+  }
+  if (input.isDone !== undefined) task.isDone = input.isDone
+
+  await em.flush()
+  return json({ ok: true })
+}
+
+export async function DELETE(request: Request) {
+  const body = await request.json().catch(() => ({}))
+  const parsed = z.object({ id: z.string().uuid() }).safeParse(body)
+  if (!parsed.success) {
+    return json({ error: 'Invalid payload', issues: parsed.error.issues }, 400)
+  }
+
+  const { resolve } = await createRequestContainer()
+  const em = resolve('em') as any
+  await ensureTasksTableExists(em)
+  const task = await em.findOne(Task, { id: parsed.data.id, deletedAt: null })
+  if (!task) {
+    return json({ error: 'Task not found' }, 404)
+  }
+
+  task.deletedAt = new Date()
+  await em.flush()
+  return json({ ok: true })
+}
 
 export const openApi = createExampleCrudOpenApi({
   resourceName: 'Task',

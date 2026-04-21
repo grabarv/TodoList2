@@ -10,14 +10,14 @@ async function fetchTasks(userId: string) {
     
     // Fetch tasks created by user
     const createdResponse = await fetch(
-      `${baseUrl}/api/tasks?createdByUserId=${userId}&pageSize=10`,
+      `${baseUrl}/api/example/tasks?createdByUserId=${userId}&pageSize=10`,
       { cache: "no-store" }
     )
     const createdData = createdResponse.ok ? await createdResponse.json() : { items: [] }
     
     // Fetch tasks assigned to user
     const assignedResponse = await fetch(
-      `${baseUrl}/api/tasks?assignedToUserId=${userId}&pageSize=10`,
+      `${baseUrl}/api/example/tasks?assignedToUserId=${userId}&pageSize=10`,
       { cache: "no-store" }
     )
     const assignedData = assignedResponse.ok ? await assignedResponse.json() : { items: [] }
@@ -57,39 +57,29 @@ function getStatusIcon(isDone: boolean) {
 export default async function SimpleHomePage() {
   const { t } = await resolveTranslations()
   const auth = await getAuthFromCookies()
+  let effectiveUserId =
+    auth && typeof auth.sub === "string"
+      ? (auth.isApiKey ? (typeof auth.userId === "string" ? auth.userId : null) : auth.sub)
+      : null
+
+  if (!effectiveUserId) {
+    const { getCustomerAuthFromCookies } = await import(
+      "@open-mercato/core/modules/customer_accounts/lib/customerAuthServer"
+    )
+    const customerAuth = await getCustomerAuthFromCookies()
+    if (customerAuth?.sub) {
+      effectiveUserId = customerAuth.sub
+    }
+  }
   
   let tasks = { created: [], assigned: [] }
-  if (auth?.sub) {
-    tasks = await fetchTasks(auth.sub)
+  if (effectiveUserId) {
+    tasks = await fetchTasks(effectiveUserId)
   }
-  const statCards = [
-    {
-      title: t("home.stats.revenue", "Revenue"),
-      value: "$24,380",
-      description: t("home.stats.revenueTrend", "Up 12.3% from last week"),
-    },
-    {
-      title: t("home.stats.orders", "Orders"),
-      value: "184",
-      description: t("home.stats.ordersTrend", "21 pending fulfillment"),
-    },
-    {
-      title: t("home.stats.customers", "Customers"),
-      value: "1,248",
-      description: t("home.stats.customersTrend", "34 new this month"),
-    },
-  ]
-
-  const activityRows = [
-    { id: "ORD-1007", owner: "Alice Johnson", status: "In progress" },
-    { id: "ORD-1008", owner: "Bob Smith", status: "Awaiting payment" },
-    { id: "ORD-1009", owner: "Carol White", status: "Completed" },
-    { id: "ORD-1010", owner: "Daniel Green", status: "In progress" },
-  ]
 
   return (
     <main className="min-h-svh w-full bg-muted/20 md:flex">
-      <HomeSidebar />
+      <HomeSidebar userId={effectiveUserId} />
 
       <section className="flex-1 p-4 md:p-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -103,51 +93,6 @@ export default async function SimpleHomePage() {
                 {t("home.description", "Your signup was successful and your account has been created.")}
               </p>
             </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              {statCards.map((card) => (
-                <Card key={card.title}>
-                  <CardHeader className="pb-2">
-                    <CardDescription>{card.title}</CardDescription>
-                    <CardTitle className="text-2xl">{card.value}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="text-sm text-muted-foreground">
-                    {card.description}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>{t("home.activity.title", "Recent activity")}</CardTitle>
-                <CardDescription>
-                  {t("home.activity.description", "Dummy data preview for your dashboard layout.")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[520px] text-sm">
-                    <thead>
-                      <tr className="border-b text-left text-muted-foreground">
-                        <th className="pb-2 font-medium">{t("home.activity.order", "Order")}</th>
-                        <th className="pb-2 font-medium">{t("home.activity.owner", "Owner")}</th>
-                        <th className="pb-2 font-medium">{t("home.activity.status", "Status")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activityRows.map((row) => (
-                        <tr key={row.id} className="border-b last:border-b-0">
-                          <td className="py-3 font-medium">{row.id}</td>
-                          <td className="py-3">{row.owner}</td>
-                          <td className="py-3">{row.status}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
           </div>
 
           {/* Right Column: Task Lists */}

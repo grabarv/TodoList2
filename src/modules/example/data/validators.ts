@@ -36,7 +36,7 @@ export const taskCreateSchema = z.object({
   priorityLevel: taskPriorityValueSchema.default('normal'),
   dueDate: z.string().datetime().nullable().optional(),
   assignedToUserId: z.string().uuid().nullable().optional(),
-  createdByUserId: z.string().uuid(),
+  createdByUserId: z.string().uuid().optional(),
   isDone: z.boolean().optional().default(false),
 })
 

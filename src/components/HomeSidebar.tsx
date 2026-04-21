@@ -5,8 +5,13 @@ import { useRouter } from "next/navigation"
 import { apiCall } from "@open-mercato/ui/backend/utils/apiCall"
 import { useT } from "@open-mercato/shared/lib/i18n/context"
 import { Button } from "@/components/ui/button"
+import { CreateTaskDialog } from "@/components/CreateTaskDialog"
 
-export function HomeSidebar() {
+type HomeSidebarProps = {
+  userId?: string | null
+}
+
+export function HomeSidebar({ userId = null }: HomeSidebarProps) {
   const t = useT()
   const router = useRouter()
   const [signingOut, setSigningOut] = useState(false)
@@ -34,6 +39,7 @@ export function HomeSidebar() {
         <Button type="button" className="w-full justify-start" onClick={() => router.push("/home")}>
           {t("home.nav.home", "Home")}
         </Button>
+        <CreateTaskDialog userId={userId} onCreated={() => router.refresh()} />
         <Button
           type="button"
           variant="outline"

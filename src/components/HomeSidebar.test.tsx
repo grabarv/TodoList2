@@ -21,6 +21,10 @@ jest.mock("@/components/ui/button", () => ({
   ),
 }))
 
+jest.mock("@/components/CreateTaskDialog", () => ({
+  CreateTaskDialog: () => <button type="button">New task</button>,
+}))
+
 const mockUseRouter = useRouter as jest.Mock
 const mockApiCall = apiCall as jest.MockedFunction<typeof apiCall>
 const pushMock = jest.fn()
