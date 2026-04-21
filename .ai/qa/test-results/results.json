@@ -1,0 +1,126 @@
+{
+  "config": {
+    "configFile": "/home/vlad/todo-list/.ai/qa/tests/playwright.config.ts",
+    "rootDir": "/home/vlad/todo-list",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {},
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/vlad/todo-list/.ai/qa/test-results/artifacts",
+        "repeatEach": 1,
+        "retries": 1,
+        "metadata": {},
+        "id": "",
+        "name": "",
+        "testDir": "/home/vlad/todo-list",
+        "testIgnore": [
+          "/home/vlad/todo-list/.claude/**",
+          "/home/vlad/todo-list/.codex/**"
+        ],
+        "testMatch": [
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-001.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-002.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-003.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-004.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-005.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-006.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-007.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-008.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-009.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-010.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-011.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-012.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-013.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-014.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-015.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-016.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-017.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-018.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-019.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-020.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-021.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-022.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-023.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-024.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-025.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-026.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-027.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-028.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-029-currency-provider.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-029-preview.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-030-preview-submit.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-030-provider-descriptor.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-031-publish.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-031-wrappers.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-032-events-post-commit.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-032-publish-requires-gateway.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-033.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-034.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-035.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-036.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-037-template-sync.spec.ts",
+          "node_modules/@open-mercato/checkout/src/modules/checkout/__integration__/TC-CHKT-038.spec.ts",
+          "node_modules/@open-mercato/search/src/modules/search/__integration__/TC-SEARCH-001.spec.ts",
+          "node_modules/@open-mercato/webhooks/src/modules/webhooks/__integration__/TC-WEBHOOK-001.spec.ts",
+          "node_modules/@open-mercato/webhooks/src/modules/webhooks/__integration__/TC-WEBHOOK-002.spec.ts",
+          "node_modules/@open-mercato/webhooks/src/modules/webhooks/__integration__/TC-WEBHOOK-003.spec.ts"
+        ],
+        "timeout": 20000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "/home/vlad/todo-list/.ai/qa/test-results/results.json"
+        }
+      ],
+      [
+        "html",
+        {
+          "outputFolder": "/home/vlad/todo-list/.ai/qa/test-results/html",
+          "open": "never"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.59.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [],
+  "errors": [
+    {
+      "message": "Error: No tests found",
+      "stack": "Error: No tests found"
+    }
+  ],
+  "stats": {
+    "startTime": "2026-04-21T08:53:41.466Z",
+    "duration": 479.2779999999999,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

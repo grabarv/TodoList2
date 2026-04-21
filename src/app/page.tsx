@@ -121,6 +121,8 @@ export default async function Home() {
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <Link className="underline hover:text-primary transition-colors" href="/login">{t('app.page.quickLinks.login', 'Login')}</Link>
           <span className="text-muted-foreground">·</span>
+          <Link className="underline hover:text-primary transition-colors" href="/signup">{t('app.page.quickLinks.signup', 'Sign Up')}</Link>
+          <span className="text-muted-foreground">·</span>
           <Link className="underline hover:text-primary transition-colors" href="/example">{t('app.page.quickLinks.examplePage', 'Example Page')}</Link>
           <span className="text-muted-foreground">·</span>
           <Link className="underline hover:text-primary transition-colors" href="/backend/example">{t('app.page.quickLinks.exampleAdmin', 'Example Admin')}</Link>
