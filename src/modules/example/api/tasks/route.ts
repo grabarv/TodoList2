@@ -182,7 +182,7 @@ async function resolveActorContext(request: Request): Promise<ActorContext> {
       typeof (customerAuth as { orgId?: unknown }).orgId === 'string'
         ? String((customerAuth as { orgId: string }).orgId)
         : typeof (customerAuth as { organizationId?: unknown }).organizationId === 'string'
-          ? String((customerAuth as { organizationId: string }).organizationId)
+          ? String((customerAuth as unknown as { organizationId: string }).organizationId)
           : null
 
     return {
