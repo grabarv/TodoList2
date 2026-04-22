@@ -200,18 +200,38 @@ export async function emitTaskRealtimeEvent(
     : await resolveScopeFromUsers(em, [...recipientUserIds, actorContext.userId])
   if (!resolvedScope.tenantId) return
 
-  const payload: Record<string, unknown> = {
+  const payloadBase: Record<string, unknown> = {
     tenantId: resolvedScope.tenantId,
     organizationId: resolvedScope.organizationId,
     taskId: input.taskId,
     invitationStatus: input.invitationStatus ?? null,
   }
 
-  if (recipientUserIds.length === 1) payload.recipientUserId = recipientUserIds[0]
-  if (recipientUserIds.length > 1) payload.recipientUserIds = recipientUserIds
-
   try {
-    await eventBus.emitEvent(input.eventId, payload, { persistent: false })
+    if (recipientUserIds.length === 0) {
+      await eventBus.emitEvent(input.eventId, payloadBase, { persistent: false })
+      return
+    }
+
+    if (recipientUserIds.length === 1) {
+      await eventBus.emitEvent(
+        input.eventId,
+        { ...payloadBase, recipientUserId: recipientUserIds[0] },
+        { persistent: false }
+      )
+      return
+    }
+
+    // Emit once per recipient for consistent delivery across bridge filters.
+    await Promise.all(
+      recipientUserIds.map((recipientUserId) =>
+        eventBus.emitEvent(
+          input.eventId,
+          { ...payloadBase, recipientUserId },
+          { persistent: false }
+        )
+      )
+    )
   } catch {
     // Best-effort only; API mutation must not fail because real-time delivery failed.
   }
