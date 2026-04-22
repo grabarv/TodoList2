@@ -94,11 +94,12 @@ export async function resolveActorContext(request: Request): Promise<ActorContex
 
   const customerAuth = await getCustomerAuthFromRequest(request)
   if (customerAuth?.sub) {
+    const customerAuthRecord = customerAuth as unknown as Record<string, unknown>
     const orgId =
-      typeof (customerAuth as { orgId?: unknown }).orgId === 'string'
-        ? String((customerAuth as { orgId: string }).orgId)
-        : typeof (customerAuth as { organizationId?: unknown }).organizationId === 'string'
-          ? String((customerAuth as { organizationId: string }).organizationId)
+      typeof customerAuthRecord.orgId === 'string'
+        ? String(customerAuthRecord.orgId)
+        : typeof customerAuthRecord.organizationId === 'string'
+          ? String(customerAuthRecord.organizationId)
           : null
 
     return {

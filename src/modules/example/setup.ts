@@ -224,6 +224,8 @@ async function ensureDemoTasks(em: EntityManager, usersByUsername: Record<string
         assignedToUserId: assignee?.id ?? null,
         createdByUserId: creator.id,
         isDone: Boolean(plan.isDone),
+        createdAt: new Date(),
+        updatedAt: new Date(),
       })
       em.persist(task)
       await em.flush()

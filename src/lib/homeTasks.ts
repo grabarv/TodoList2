@@ -55,13 +55,15 @@ function partitionTasksForHome(userId: string, created: TaskItem[], assigned: Ta
 
 export async function resolveHomeContext(): Promise<HomeContext> {
   const auth = await getAuthFromCookies()
+  const authRecord =
+    auth && typeof auth === 'object' ? (auth as Record<string, unknown>) : null
 
   let welcomeName: string | null =
-    auth && typeof auth === 'object'
-      ? (typeof (auth as { name?: unknown }).name === 'string' && (auth as { name?: string }).name
-          ? (auth as { name: string }).name
-          : typeof (auth as { email?: unknown }).email === 'string' && (auth as { email?: string }).email
-            ? (auth as { email: string }).email
+    authRecord
+      ? (typeof authRecord.name === 'string' && authRecord.name
+          ? authRecord.name
+          : typeof authRecord.email === 'string' && authRecord.email
+            ? authRecord.email
             : null)
       : null
 

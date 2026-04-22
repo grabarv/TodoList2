@@ -73,7 +73,7 @@ describe("TaskListCard", () => {
 
     expect(screen.getByText("Due in 2d")).toBeInTheDocument()
     expect(screen.getByText("Overdue by 3h")).toBeInTheDocument()
-    expect(screen.getAllByText("Not done", { selector: "span" })).toHaveLength(2)
+    expect(screen.getAllByText("Pending", { selector: "span" })).toHaveLength(2)
   })
 
   it("renders explicit done status in short info", () => {
@@ -97,7 +97,7 @@ describe("TaskListCard", () => {
     render(<TaskListCard title="Own Tasks" description="desc" tasks={tasks} onSelect={jest.fn()} />)
 
     expect(screen.getAllByText("Done", { selector: "span" })).toHaveLength(1)
-    expect(screen.getAllByText("Not done", { selector: "span" })).toHaveLength(1)
+    expect(screen.getAllByText("Pending", { selector: "span" })).toHaveLength(1)
   })
 
   it("filters tasks by done/undone and overdue/upcoming", () => {

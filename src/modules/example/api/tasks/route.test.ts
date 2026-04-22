@@ -53,7 +53,7 @@ class MockResponse {
   }
 }
 
-;(globalThis as unknown as { Response?: typeof MockResponse }).Response = MockResponse as unknown as typeof Response
+;(globalThis as { Response?: unknown }).Response = MockResponse
 
 function buildRequest(method: string, url: string, body?: unknown) {
   return {
@@ -226,7 +226,7 @@ describe('tasks route', () => {
       }
       return []
     })
-    em.create.mockImplementation((_entity: unknown, data: unknown) => ({
+    em.create.mockImplementation((_entity: unknown, data: Record<string, unknown>) => ({
       id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       ...data,
     }))
